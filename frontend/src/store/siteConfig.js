@@ -48,22 +48,54 @@ export const SORT_OPTIONS = [
    owner can fill real values; nothing here invents data.
    ============================================================ */
 
+/**
+ * Real contact people — SINGLE SOURCE OF TRUTH for every phone number and
+ * contact name shown on the storefront. Components must import from here
+ * instead of writing a number or a name into their own markup.
+ *
+ * `phone` is the dialable form used in `tel:` links; `phoneDisplay` is the
+ * spaced form shown to customers.
+ */
+export const contacts = [
+  { name: 'Phan Hữu Quang', phone: '0358391642', phoneDisplay: '0358 391 642' },
+  { name: 'Đặng Thành Nam', phone: '0343472217', phoneDisplay: '0343 472 217' }
+];
+
+/** The person shown wherever only one contact fits (header, SEO). */
+export const primaryContact = contacts[0];
+
+/** `tel:` href for a contact. */
+export const telHref = contact => `tel:${contact.phone}`;
+
+/** International form for meta/JSON-LD (e.g. +84358391642). */
+export const intlPhone = contact => `+84${contact.phone.replace(/^0/, '')}`;
+
 /** Contact information shown in the footer modals. */
 export const CONTACT = {
-  hotline: '1900 0000', // TODO chủ cửa hàng: số thật
+  contacts,
+  primaryContact,
+  // Kept as aliases so existing copy keeps reading one value from one place.
+  hotline: primaryContact.phoneDisplay,
+  hotlineTel: primaryContact.phone,
   hotlineNote: '08h - 20h (Thứ 2 đến Chủ nhật)',
   email: 'Đang cập nhật', // TODO chủ cửa hàng: email thật
   address: 'Đang cập nhật', // TODO chủ cửa hàng: địa chỉ thật
-  workHours: '08h - 20h (Thứ 2 đến Chủ nhật)'
+  // TODO chủ cửa hàng: xác nhận giờ làm việc thật (đang là giá trị tạm)
+  workHours: '08h - 20h (Thứ 2 đến Chủ nhật)',
+  workHoursShort: '08h - 20h (T2 - CN)'
 };
 
 /** Recruitment: CV inbox (placeholder until the shop provides one). */
 export const RECRUIT_EMAIL = 'Đang cập nhật'; // TODO chủ cửa hàng: email nhận CV
 
-/** Store list for the store-system modal. */
+/**
+ * Store list for the store-system modal.
+ * Store ownership is not confirmed yet, so no per-store phone is attached:
+ * the shared contact block (both people) is shown instead.
+ */
 export const STORE_LIST = [
-  { area: 'Hà Nội', name: 'Cửa hàng DryFood Hoàn Kiếm', address: 'Đang cập nhật', phone: '1900 0000' },
-  { area: 'Hồ Chí Minh', name: 'Cửa hàng DryFood Quận 1', address: 'Đang cập nhật', phone: '1900 0000' }
+  { area: 'Hà Nội', name: 'Cửa hàng DryFood Hoàn Kiếm', address: 'Đang cập nhật' },
+  { area: 'Hồ Chí Minh', name: 'Cửa hàng DryFood Quận 1', address: 'Đang cập nhật' }
 ];
 
 /** Return policy numbers (placeholder until confirmed). */

@@ -8,6 +8,7 @@ import { BrandMark, Icon, Storefront, CheckCircle } from './Ui.jsx';
 import { TOP_CATEGORIES, CATEGORY_GROUPS, CATEGORY_GROUPS_3 } from './categories.js';
 import { FOOTER_COLS } from './footerContent.js';
 import { InfoModalProvider, useInfoModal } from './InfoModal.jsx';
+import { CONTACT, primaryContact, telHref } from './siteConfig.js';
 
 const NAV = [
   { to: '/store', end: true, label: 'Sản phẩm' },
@@ -138,13 +139,27 @@ function StoreLayoutInner() {
           </form>
 
           <div className="ml-auto flex items-center gap-2 md:gap-3 shrink-0">
+            {/* Hotline: full block on wide screens, icon-only tap-to-call below */}
+            <a
+              href={telHref(primaryContact)}
+              className="xl:hidden grid place-items-center w-10 h-10 rounded-full bg-forest-100 text-forest-800 shrink-0"
+              aria-label={`Gọi ${primaryContact.name}: ${primaryContact.phoneDisplay}`}
+            >
+              <Icon name="Phone" size={18} />
+            </a>
             <div className="hidden xl:flex items-center gap-2 mr-1">
               <span className="grid place-items-center w-10 h-10 rounded-full bg-forest-100 text-forest-800">
                 <Icon name="Phone" size={18} />
               </span>
               <div className="leading-tight">
-                <a href="tel:19000000" className="block font-extrabold text-ink text-sm">1900 0000</a>
-                <span className="block text-[10px] text-ink-faint">08h - 20h (T2 - CN)</span>
+                <a
+                  href={telHref(primaryContact)}
+                  className="block font-extrabold text-ink text-sm tabular whitespace-nowrap"
+                  aria-label={`Gọi ${primaryContact.name}: ${primaryContact.phoneDisplay}`}
+                >
+                  {primaryContact.phoneDisplay}
+                </a>
+                <span className="block text-[10px] text-ink-faint whitespace-nowrap">{CONTACT.workHoursShort}</span>
               </div>
             </div>
 
@@ -370,6 +385,16 @@ function StoreLayoutInner() {
             <p className="text-sm text-bone-50/60 mt-4 max-w-[26ch]">
               Hệ thống thương mại thực phẩm khô: đồ khô, hạt, trái cây sấy chọn lọc, giao tận nơi.
             </p>
+            <ul className="mt-5 space-y-1.5">
+              {CONTACT.contacts.map(c => (
+                <li key={c.phone} className="text-sm text-bone-50/60">
+                  {c.name}:{' '}
+                  <a href={telHref(c)} className="text-bone-50 font-semibold tabular hover:underline">
+                    {c.phoneDisplay}
+                  </a>
+                </li>
+              ))}
+            </ul>
             <div className="flex items-center gap-3 mt-4">
               <a href="#" onClick={e => e.preventDefault()} className="grid place-items-center w-9 h-9 rounded-full bg-forest-800 hover:bg-forest-700 text-bone-50 transition-colors" aria-label="Facebook">
                 <Icon name="FacebookLogo" size={16} />

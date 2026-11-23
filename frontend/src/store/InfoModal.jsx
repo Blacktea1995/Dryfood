@@ -2,6 +2,31 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Link, useSearchParams } from 'react-router-dom';
 import { Icon } from './Ui.jsx';
 import { FOOTER_CONTENT } from './footerContent.js';
+import { telHref } from './siteConfig.js';
+
+/* Contact cards: one per person, name + number + call button. The number and
+   the name come from siteConfig, never from markup. */
+function ContactCards({ people }) {
+  return (
+    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {people.map(c => (
+        <li key={c.phone} className="rounded-control border border-line bg-bone-50 p-3">
+          <div className="font-bold text-ink text-sm leading-snug">{c.name}</div>
+          <a href={telHref(c)} className="block text-sm text-forest-700 font-semibold mt-0.5 tabular">
+            {c.phoneDisplay}
+          </a>
+          <a
+            href={telHref(c)}
+            className="mt-2 inline-flex items-center justify-center gap-1.5 w-full rounded-control bg-forest-800 hover:bg-forest-700 text-bone-50 text-xs font-bold py-1.5 transition-colors"
+          >
+            <Icon name="Phone" size={13} weight="bold" />
+            Gọi ngay
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const InfoModalContext = createContext(null);
 
@@ -45,6 +70,7 @@ function SectionBlock({ s }) {
           ))}
         </ul>
       )}
+      {s.contacts && <ContactCards people={s.contacts} />}
       {s.faqs && <FaqList faqs={s.faqs} />}
     </div>
   );

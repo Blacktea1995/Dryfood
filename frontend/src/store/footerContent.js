@@ -1,16 +1,35 @@
-import { CONTACT, RECRUIT_EMAIL, STORE_LIST, RETURN_POLICY, SHIPPING } from './siteConfig.js';
+import {
+  CONTACT, RECRUIT_EMAIL, STORE_LIST, RETURN_POLICY, SHIPPING, contacts
+} from './siteConfig.js';
 
 /**
  * Footer modal content, keyed by slug. All copy is Vietnamese, concise, and
  * uses placeholder values from siteConfig where real facts are not confirmed.
  *
+ * Contact phone numbers and names come from `contacts` in siteConfig.js only.
+ * Any sentence that points a customer at support uses CONTACT_POINTER below,
+ * so no number is ever typed into this file.
+ *
  * TODO chủ cửa hàng cần xác nhận lại:
- *  - Hotline thật (hiện 1900 0000), email thật, địa chỉ thật (CONTACT)
+ *  - Giờ làm việc thật (CONTACT.workHours), email thật, địa chỉ thật (CONTACT)
+ *  - Cửa hàng nào do ai phụ trách (hiện để cả hai số ở phần liên hệ chung)
  *  - Email nhận CV (RECRUIT_EMAIL)
  *  - Số ngày đổi trả và điều kiện cụ thể (RETURN_POLICY)
  *  - Phí vận chuyển (SHIPPING.fee)
  *  - Danh sách cửa hàng thật + địa chỉ (STORE_LIST)
  */
+
+/**
+ * One-line support pointer built from the single source of truth, e.g.
+ * "Phan Hữu Quang (0358 391 642) hoặc Đặng Thành Nam (0343 472 217)".
+ * Used inside policy prose so the text never carries a handwritten number.
+ */
+const CONTACT_POINTER = contacts
+  .map(c => `${c.name} (${c.phoneDisplay})`)
+  .join(' hoặc ');
+
+/** Contact cards (name + number + call button) reused by several modals. */
+const CONTACT_BLOCK = { h: 'Liên hệ hỗ trợ', contacts };
 
 export const FOOTER_CONTENT = {
   /* ---- Cột "Về DryFood" ---- */
@@ -39,8 +58,9 @@ export const FOOTER_CONTENT = {
     sections: [
       {
         h: 'Danh sách cửa hàng',
-        list: STORE_LIST.map(s => `${s.area}: ${s.name}, ${s.address} (${s.phone})`)
-      }
+        list: STORE_LIST.map(s => `${s.area}: ${s.name} — ${s.address}`)
+      },
+      CONTACT_BLOCK
     ]
   },
 
@@ -65,12 +85,10 @@ export const FOOTER_CONTENT = {
     title: 'Liên hệ',
     intro: 'Chúng tôi sẵn sàng hỗ trợ bạn trong giờ làm việc.',
     sections: [
+      CONTACT_BLOCK,
       {
-        h: 'Tổng đài',
-        list: [
-          `Hotline: ${CONTACT.hotline}`,
-          `Giờ làm việc: ${CONTACT.workHours}`
-        ]
+        h: 'Giờ làm việc',
+        list: [`Giờ làm việc: ${CONTACT.workHours}`]
       },
       {
         h: 'Email',
@@ -119,7 +137,7 @@ export const FOOTER_CONTENT = {
       },
       {
         h: 'Cần trợ giúp?',
-        p: 'Nếu bạn gặp vấn đề với đơn hàng, hãy gọi hotline hoặc gửi email cho chúng tôi để được hỗ trợ nhanh nhất.'
+        p: `Nếu bạn gặp vấn đề với đơn hàng, hãy gọi ${CONTACT_POINTER} để được hỗ trợ nhanh nhất.`
       }
     ]
   },
@@ -156,9 +174,9 @@ export const FOOTER_CONTENT = {
           { q: 'Có những hình thức thanh toán nào?', a: 'Hiện có thanh toán khi nhận hàng (COD) và chuyển khoản trước khi giao.' },
           { q: 'Giao hàng mất bao lâu?', a: 'Đơn được xác nhận trong ngày; thời gian giao tùy theo đơn vị vận chuyển và khu vực.' },
           { q: 'Có miễn phí giao hàng không?', a: 'Có, đơn từ 200.000 ₫ được miễn phí giao hàng.' },
-          { q: 'Làm sao để đổi trả sản phẩm?', a: 'Vui lòng liên hệ hotline trong thời gian áp dụng chính sách đổi trả để được hướng dẫn cụ thể.' },
+          { q: 'Làm sao để đổi trả sản phẩm?', a: `Vui lòng liên hệ ${CONTACT_POINTER} trong thời gian áp dụng chính sách đổi trả để được hướng dẫn cụ thể.` },
           { q: 'Sản phẩm có nguồn gốc rõ ràng không?', a: 'Chúng tôi chọn nguồn nguyên liệu có kiểm soát và đóng gói kiểm tra trước khi bán.' },
-          { q: 'Quên mật khẩu thì làm sao?', a: 'Bạn có thể liên hệ hotline để được hỗ trợ đặt lại mật khẩu tài khoản.' }
+          { q: 'Quên mật khẩu thì làm sao?', a: `Bạn có thể liên hệ ${CONTACT_POINTER} để được hỗ trợ đặt lại mật khẩu tài khoản.` }
         ]
       }
     ]
@@ -183,7 +201,7 @@ export const FOOTER_CONTENT = {
       },
       {
         h: 'Quyền của khách hàng',
-        p: 'Bạn có thể yêu cầu cập nhật hoặc xóa thông tin cá nhân bất kỳ lúc nào bằng cách liên hệ hotline hoặc email.'
+        p: `Bạn có thể yêu cầu cập nhật hoặc xóa thông tin cá nhân bất kỳ lúc nào bằng cách liên hệ ${CONTACT_POINTER}.`
       }
     ]
   },
@@ -195,7 +213,7 @@ export const FOOTER_CONTENT = {
       {
         h: 'Điều kiện đổi trả',
         list: RETURN_POLICY.condition === 'Đang cập nhật'
-          ? ['Điều kiện cụ thể: Đang cập nhật (liên hệ hotline để được hỗ trợ).']
+          ? [`Điều kiện cụ thể: Đang cập nhật (liên hệ ${CONTACT_POINTER} để được hỗ trợ).`]
           : [RETURN_POLICY.condition]
       },
       {
@@ -207,7 +225,7 @@ export const FOOTER_CONTENT = {
       {
         h: 'Quy trình',
         steps: [
-          'Liên hệ hotline hoặc email để thông báo yêu cầu đổi trả.',
+          `Liên hệ ${CONTACT_POINTER} để thông báo yêu cầu đổi trả.`,
           'Cửa hàng xác nhận điều kiện và hướng dẫn gửi sản phẩm.',
           'Sau khi kiểm tra, cửa hàng đổi sản phẩm hoặc hoàn tiền theo thỏa thuận.'
         ]

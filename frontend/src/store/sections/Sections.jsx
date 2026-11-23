@@ -2,7 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Icon, Truck, ShieldCheck, Clock, Leaf } from '../Ui.jsx';
 import { commonsUrl } from './media.js';
-import { MID_BANNER, FREE_SHIPPING_THRESHOLD } from '../siteConfig.js';
+import {
+  MID_BANNER, FREE_SHIPPING_THRESHOLD, STORE_LIST, contacts, telHref
+} from '../siteConfig.js';
 
 /**
  * USP strip: 4 real value props (no invented claims). One scrollable row on
@@ -185,12 +187,16 @@ export function NewsSection() {
   );
 }
 
-/** Store locator: split by area, placeholder entries clearly labeled. */
+/**
+ * Store locator: store names/addresses from siteConfig. Per-store ownership is
+ * not confirmed, so the shared contact people are listed once underneath
+ * instead of attaching a phone to each store.
+ */
 export function StoreLocatorSection() {
-  const areas = [
-    { name: 'Hà Nội', stores: [{ name: 'Cửa hàng DryFood Hoàn Kiếm', addr: 'Địa chỉ đang cập nhật', phone: '1900 0000' }] },
-    { name: 'Hồ Chí Minh', stores: [{ name: 'Cửa hàng DryFood Quận 1', addr: 'Địa chỉ đang cập nhật', phone: '1900 0000' }] }
-  ];
+  const areas = ['Hà Nội', 'Hồ Chí Minh'].map(area => ({
+    name: area,
+    stores: STORE_LIST.filter(s => s.area === area)
+  }));
   return (
     <section aria-label="Hệ thống cửa hàng">
       <SectionHeading
@@ -214,13 +220,25 @@ export function StoreLocatorSection() {
               {a.stores.map(s => (
                 <div key={s.name} className="hairline pt-3">
                   <div className="font-bold text-ink text-sm">{s.name}</div>
-                  <div className="text-xs text-ink-faint mt-0.5">{s.addr}</div>
-                  <div className="text-xs text-ink-faint inline-flex items-center gap-1 mt-0.5">
-                    <Icon name="Phone" size={12} />
-                    {s.phone}
-                  </div>
+                  <div className="text-xs text-ink-faint mt-0.5">{s.address}</div>
                 </div>
               ))}
+              <div className="hairline pt-3 text-xs text-ink-faint">
+                <div className="inline-flex items-center gap-1 mb-1">
+                  <Icon name="Phone" size={12} />
+                  Liên hệ
+                </div>
+                <ul className="space-y-1">
+                  {contacts.map(c => (
+                    <li key={c.phone}>
+                      {c.name}:{' '}
+                      <a href={telHref(c)} className="text-forest-700 font-semibold tabular hover:underline">
+                        {c.phoneDisplay}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </div>
         ))}
