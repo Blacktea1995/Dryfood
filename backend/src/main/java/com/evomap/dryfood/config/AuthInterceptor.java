@@ -44,6 +44,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         // (store khach hang, ke ca chua dang nhap van xem duoc)
         if (method.equals("GET") && (path.startsWith("/api/products")
                 || path.startsWith("/api/reviews")
+                || path.startsWith("/api/policies")
                 || path.equals("/api/analytics/recommend"))) {
             return true;
         }

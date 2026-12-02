@@ -54,7 +54,8 @@ class OrderStatusFlowTest {
     @BeforeEach
     void setUp() {
         orderService = new OrderService(orderRepository, customerRepository, productRepository,
-                historyRepository, voucherRepository);
+                historyRepository, voucherRepository,
+                new ReturnPolicyService("2026-01", "7", "dieu kien", "quy trinh"));
         customer = customerRepository.save(new Customer("Nguyen Van A", "a@example.com", "0900000000", "Hanoi"));
         product = productRepository.save(new Product("Yen mach", "SP001", "Ngu coc", "goi",
                 100_000.0, 10, "Mo ta", null));

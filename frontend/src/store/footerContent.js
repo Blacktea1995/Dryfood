@@ -278,6 +278,39 @@ export const FOOTER_CONTENT = {
   }
 };
 
+/**
+ * Ghi đè nội dung chính sách đổi trả bằng giá trị thật từ server
+ * (`GET /api/policies/return`).
+ *
+ * Vì sao cần: FOOTER_CONTENT được tạo một lần lúc nạp module, lấy RETURN_POLICY
+ * từ siteConfig. Khi server đã cấu hình chính sách, modal tóm tắt ở trang thanh
+ * toán hiện số thật còn modal ở footer vẫn hiện "Đang cập nhật" — hai nơi nói
+ * khác nhau về cùng một chính sách. Hàm này sửa đúng hai mục đó sau khi biết
+ * giá trị thật, để cả hai cùng một nguồn.
+ *
+ * Không làm gì khi server chưa cấu hình (configured !== true), để placeholder
+ * vẫn là placeholder chứ không thành con số bịa ra.
+ */
+export function applyServerReturnPolicy(policy) {
+  if (!policy || policy.configured !== true) return;
+
+  const section = FOOTER_CONTENT['chinh-sach-doi-tra'];
+  if (!section) return;
+
+  const days = policy.days;
+  const condition = policy.condition;
+
+  section.sections = section.sections.map(s => {
+    if (s.h === 'Điều kiện đổi trả') {
+      return { ...s, list: [condition || RETURN_POLICY.condition] };
+    }
+    if (s.h === 'Thời gian áp dụng') {
+      return { ...s, list: [days ? `Thời gian đổi trả: ${days} ngày kể từ khi nhận hàng.` : 'Thời gian đổi trả: Đang cập nhật.'] };
+    }
+    return s;
+  });
+}
+
 /** Ordered footer columns: title + list of { slug, label }. */
 export const FOOTER_COLS = [
   {

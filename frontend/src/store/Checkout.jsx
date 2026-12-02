@@ -5,6 +5,9 @@ import { useCart } from './CartContext.jsx';
 import { api } from '../api/client.js';
 import { fmtVND } from '../utils/format.js';
 import { Icon, BtnPrimary, BtnGhost, CheckCircle, EmptyState } from './Ui.jsx';
+import { useInfoModal } from './InfoModal.jsx';
+import { applyServerReturnPolicy } from './footerContent.js';
+import ReturnPolicyModal from './ReturnPolicyModal.jsx';
 
 const PAYMENTS = [
   { value: 'COD', label: 'Thanh toán khi nhận', sub: 'Trả tiền khi nhận hàng (COD)', icon: 'CheckCircle' },
@@ -15,6 +18,7 @@ export default function Checkout() {
   const { user } = useAuth();
   const { items, total, clearCart } = useCart();
   const navigate = useNavigate();
+  const infoModal = useInfoModal();
   const [phone, setPhone] = useState(user?.phone || '');
   const [address, setAddress] = useState(user?.address || '');
   const [note, setNote] = useState('');
@@ -24,6 +28,12 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [placed, setPlaced] = useState(null);
+
+  // Chính sách đổi trả: chặn giữa bấm "Đặt hàng" và lúc thật sự gửi đơn.
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [policy, setPolicy] = useState(null);
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
 
   const finalTotal = appliedVoucher ? Math.max(0, total - appliedVoucher.discount) : total;
 
@@ -69,22 +79,53 @@ export default function Checkout() {
     );
   }
 
+  /**
+   * Bấm "Đặt hàng": KHÔNG gửi đơn ngay. Mở modal chính sách đổi trả trước.
+   * Chỉ khi khách tick đồng ý và bấm "Xác nhận đặt hàng" mới thật sự gọi API.
+   */
   async function handleSubmit(e) {
     e.preventDefault();
+    setError('');
+    if (!policy) {
+      // Nạp chính sách một lần rồi mở modal; lỗi mạng không chặn khách đặt hàng,
+      // modal sẽ hiện placeholder "Đang cập nhật" từ siteConfig.
+      setPolicyLoading(true);
+      try {
+        const res = await api.getReturnPolicy();
+        setPolicy(res);
+        // Đồng bộ nội dung "Chính sách đổi trả" ở footer để hai nơi không nói
+        // khác nhau về cùng một chính sách.
+        applyServerReturnPolicy(res);
+      } catch {
+        setPolicy(null);
+      } finally {
+        setPolicyLoading(false);
+      }
+    }
+    setPolicyOpen(true);
+  }
+
+  /** Chỉ được gọi từ modal, sau khi khách đã tick đồng ý. */
+  async function confirmOrder() {
+    if (!policyAccepted) return;
     setError('');
     setSubmitting(true);
     try {
       const body = {
         note: note || null,
         paymentMethod,
-        items: items.map(i => ({ productId: i.productId, quantity: i.quantity }))
+        items: items.map(i => ({ productId: i.productId, quantity: i.quantity })),
+        // Cờ đồng ý chính sách đổi trả. Server từ chối (400) nếu thiếu.
+        returnPolicyAccepted: true
       };
       if (appliedVoucher) body.voucherCode = appliedVoucher.code;
       const order = await api.createOrder(body);
       clearCart();
+      setPolicyOpen(false);
       setPlaced(order);
     } catch (err) {
       setError(err.message);
+      setPolicyOpen(false);
     } finally {
       setSubmitting(false);
     }
@@ -249,6 +290,21 @@ export default function Checkout() {
           </div>
         </div>
       </form>
+
+      <ReturnPolicyModal
+        open={policyOpen}
+        policy={policy}
+        loading={policyLoading}
+        accepted={policyAccepted}
+        onToggle={setPolicyAccepted}
+        onClose={() => setPolicyOpen(false)}
+        onConfirm={confirmOrder}
+        submitting={submitting}
+        onOpenFullPolicy={infoModal ? () => {
+          setPolicyOpen(false);
+          infoModal.open('chinh-sach-doi-tra');
+        } : undefined}
+      />
     </div>
   );
 }

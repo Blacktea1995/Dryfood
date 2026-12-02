@@ -30,17 +30,20 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final OrderStatusHistoryRepository historyRepository;
     private final VoucherRepository voucherRepository;
+    private final ReturnPolicyService returnPolicyService;
 
     public OrderService(OrderRepository orderRepository,
                         CustomerRepository customerRepository,
                         ProductRepository productRepository,
                         OrderStatusHistoryRepository historyRepository,
-                        VoucherRepository voucherRepository) {
+                        VoucherRepository voucherRepository,
+                        ReturnPolicyService returnPolicyService) {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
         this.historyRepository = historyRepository;
         this.voucherRepository = voucherRepository;
+        this.returnPolicyService = returnPolicyService;
     }
 
     public List<Order> findAll(String status) {
@@ -157,6 +160,14 @@ public class OrderService {
                 ? Order.PaymentMethod.COD
                 : request.paymentMethod();
         order.setPaymentMethod(paymentMethod);
+
+        // Vết đồng ý chính sách đổi trả. Phien ban do server tu dien tu cau hinh,
+        // khong lay tu client: neu tin client thi khach co the gui phien ban gia.
+        if (Boolean.TRUE.equals(request.returnPolicyAccepted())) {
+            order.setReturnPolicyAccepted(true);
+            order.setReturnPolicyVersion(returnPolicyService.version());
+            order.setReturnPolicyAcceptedAt(LocalDateTime.now());
+        }
 
         for (OrderRequest.ItemRequest itemReq : request.items()) {
             Product product = productRepository.findById(itemReq.productId())

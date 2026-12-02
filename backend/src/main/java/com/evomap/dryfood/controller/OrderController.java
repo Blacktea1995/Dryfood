@@ -1,5 +1,6 @@
 package com.evomap.dryfood.controller;
 
+import com.evomap.dryfood.exception.BadRequestException;
 import com.evomap.dryfood.model.Customer;
 import com.evomap.dryfood.model.Order;
 import com.evomap.dryfood.model.OrderStatusHistory;
@@ -48,8 +49,22 @@ public class OrderController {
     public ResponseEntity<Order> create(@Valid @RequestBody OrderRequest request,
                                         @RequestAttribute("user") User user) {
         if (user.getRole() == User.Role.CUSTOMER) {
-            // Khach hang chi dat hang bang chinh tai khoan cua minh
-            request = new OrderRequest(user.getCustomerId(), request.note(), request.items());
+            // Khach hang chi dat hang bang chinh tai khoan cua minh.
+            // Phai giu lai paymentMethod / voucherCode / vet dong y chinh sach:
+            // ban cu tao lai request chi voi 3 truong nen da lam mat phuong thuc
+            // thanh toan va ma giam gia khach chon o checkout.
+            if (!Boolean.TRUE.equals(request.returnPolicyAccepted())) {
+                throw new BadRequestException(
+                        "Vui lòng đọc và đồng ý chính sách đổi trả trước khi đặt hàng.");
+            }
+            request = new OrderRequest(
+                    user.getCustomerId(),
+                    request.note(),
+                    request.items(),
+                    request.paymentMethod(),
+                    request.voucherCode(),
+                    request.returnPolicyAccepted(),
+                    request.returnPolicyVersion());
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(orderService.create(request));
     }

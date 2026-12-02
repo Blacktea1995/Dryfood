@@ -61,6 +61,22 @@ public class Order {
     @Column(length = 40)
     private String voucherCode;
 
+    // ===== Vết đồng ý chính sách đổi trả =====
+    // Ba cột đều nullable: đơn tạo trước chức năng này không có dữ liệu, và
+    // ddl-auto=update không thể thêm cột NOT NULL vào bảng đã có dòng.
+
+    /** Khách đã tick đồng ý chính sách đổi trả trước khi đặt hàng. Null = đơn cũ / chưa ghi nhận. */
+    @Column(name = "return_policy_accepted")
+    private Boolean returnPolicyAccepted;
+
+    /** Phiên bản chính sách khách đã đọc, lấy từ cấu hình lúc đặt hàng. */
+    @Column(name = "return_policy_version", length = 40)
+    private String returnPolicyVersion;
+
+    /** Thời điểm khách xác nhận. */
+    @Column(name = "return_policy_accepted_at")
+    private LocalDateTime returnPolicyAcceptedAt;
+
     public Order() {
     }
 
@@ -167,5 +183,29 @@ public class Order {
 
     public void setVoucherCode(String voucherCode) {
         this.voucherCode = voucherCode;
+    }
+
+    public Boolean getReturnPolicyAccepted() {
+        return returnPolicyAccepted;
+    }
+
+    public void setReturnPolicyAccepted(Boolean returnPolicyAccepted) {
+        this.returnPolicyAccepted = returnPolicyAccepted;
+    }
+
+    public String getReturnPolicyVersion() {
+        return returnPolicyVersion;
+    }
+
+    public void setReturnPolicyVersion(String returnPolicyVersion) {
+        this.returnPolicyVersion = returnPolicyVersion;
+    }
+
+    public LocalDateTime getReturnPolicyAcceptedAt() {
+        return returnPolicyAcceptedAt;
+    }
+
+    public void setReturnPolicyAcceptedAt(LocalDateTime returnPolicyAcceptedAt) {
+        this.returnPolicyAcceptedAt = returnPolicyAcceptedAt;
     }
 }

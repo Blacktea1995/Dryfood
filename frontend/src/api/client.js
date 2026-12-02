@@ -103,6 +103,9 @@ export const api = {
   deleteVoucher: (id) => request('/vouchers/' + id, { method: 'DELETE' }),
   previewVoucher: (code, orderTotal) => request(`/vouchers/discount?code=${encodeURIComponent(code)}&orderTotal=${orderTotal}`),
 
+  // Policies (công khai, không cần đăng nhập)
+  getReturnPolicy: () => request('/policies/return'),
+
   // Reviews
   getReviews: (productId) => request('/reviews?productId=' + productId),
   createReview: (body) => request('/reviews', { method: 'POST', body: JSON.stringify(body) }),
