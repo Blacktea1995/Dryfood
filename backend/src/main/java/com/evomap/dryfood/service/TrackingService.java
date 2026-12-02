@@ -222,6 +222,39 @@ public class TrackingService {
      * @param route          tuyen tu kho (hoac tu shipper) toi diem giao
      * @param notices        ly do vi sao thieu du lieu, de giao dien noi thay vi im lang
      */
+    /**
+     * Thong tin giao hang mo phong cua don: khoang cach, thoi gian du kien, moc gio.
+     *
+     * <p>Tat ca deu doc tu DB (da tinh va luu luc nhan vien xac nhan don), khong
+     * tinh lai theo dong ho trinh duyet. Nho vay hai may khac nhau mo cung mot don
+     * se thay cung mot con so.
+     *
+     * @param warehouseAddress  dia chi kho da dung de tinh, null neu don cu chua co
+     * @param distanceKm        km, null khi khong xac dinh duoc (khong bia so)
+     * @param estimatedMinutes  so phut giao du kien
+     * @param estimatedAt       moc gio du kien giao xong
+     * @param remainingSeconds  so giay con lai tinh tu bay gio, 0 khi da qua gio
+     * @param progress          0..1 tien do tren tuyen, de ve xe chay tren ban do
+     * @param estimateSource    ROUTE / STRAIGHT / FALLBACK — de giao dien noi that
+     * @param etaLabel          cau mo ta da dich, null khi don chua vao luong giao
+     */
+    public record Shipment(
+            String warehouseAddress,
+            String deliveryAddress,
+            Double distanceKm,
+            Integer estimatedMinutes,
+            LocalDateTime estimatedAt,
+            LocalDateTime confirmedAt,
+            LocalDateTime shippingStartedAt,
+            LocalDateTime deliveredAt,
+            long remainingSeconds,
+            /** 0..1 tien do tren tuyen; null khi chua xac dinh duoc moc gio. */
+            Double progress,
+            String estimateSource,
+            String estimateSourceLabel,
+            String etaLabel) {
+    }
+
     public record TrackingView(
             Long orderId,
             String orderCode,
@@ -234,11 +267,88 @@ public class TrackingService {
             RouteView route,
             boolean simulation,
             String shipperLocationAge,
-            List<String> notices) {
+            List<String> notices,
+            Shipment shipment) {
 
         public boolean hasMap() {
             return delivery != null || shop != null || shipper != null;
         }
+    }
+
+    /**
+     * Nhan tieng Viet cho nguon cua con so khoang cach.
+     *
+     * <p>Giao dien phai noi ro con so la duong that hay uoc tinh: khach dua vao
+     * "con 12 phut" de quyet dinh co o nha cho nhan hang khong.
+     */
+    private static String estimateSourceLabel(String source) {
+        if (source == null) {
+            return null;
+        }
+        return switch (source) {
+            case "ROUTE" -> "Quãng đường thực tế";
+            case "STRAIGHT" -> "Ước tính theo đường chim bay";
+            case "FALLBACK" -> "Ước tính theo thời gian mặc định";
+            default -> null;
+        };
+    }
+
+    /** Dung phan giao hang cua don. Don chua vao luong giao thi tat ca deu null. */
+    private Shipment shipment(Order order) {
+        Order.Status st = order.getStatus();
+        boolean inFlow = st == Order.Status.CONFIRMED || st == Order.Status.SHIPPING
+                || st == Order.Status.DELIVERED;
+        if (!inFlow) {
+            return null;
+        }
+
+        long remaining = 0;
+        if (order.getEstimatedDeliveryAt() != null && st == Order.Status.SHIPPING) {
+            remaining = Math.max(0, Duration.between(LocalDateTime.now(),
+                    order.getEstimatedDeliveryAt()).getSeconds());
+        }
+
+        String etaLabel;
+        if (st == Order.Status.DELIVERED) {
+            etaLabel = "Đơn đã được giao thành công.";
+        } else if (order.getEstimatedDeliveryAt() == null) {
+            etaLabel = "Chưa xác định được thời gian giao dự kiến.";
+        } else if (remaining <= 0) {
+            etaLabel = "Đơn đang được giao, dự kiến giao trong ít phút nữa.";
+        } else {
+            etaLabel = "Dự kiến giao sau " + humanDuration(remaining) + ".";
+        }
+
+        String address = order.getDeliveryAddress();
+        if (address == null || address.isBlank()) {
+            address = order.getCustomer() == null ? null : order.getCustomer().getAddress();
+        }
+
+        return new Shipment(
+                order.getWarehouseAddress(),
+                address,
+                order.getDistanceKm(),
+                order.getEstimatedDeliveryMinutes(),
+                order.getEstimatedDeliveryAt(),
+                order.getConfirmedAt(),
+                order.getShippingStartedAt(),
+                order.getDeliveredAt(),
+                remaining,
+                order.getDeliveryProgress(),
+                order.getEstimateSource(),
+                estimateSourceLabel(order.getEstimateSource()),
+                etaLabel);
+    }
+
+    /** "12 phút", "1 giờ 5 phút" — doc duoc, khong phai so giay. */
+    public static String humanDuration(long seconds) {
+        long totalMinutes = Math.max(1, (seconds + 59) / 60);
+        if (totalMinutes < 60) {
+            return totalMinutes + " phút";
+        }
+        long hours = totalMinutes / 60;
+        long minutes = totalMinutes % 60;
+        return minutes == 0 ? hours + " giờ" : hours + " giờ " + minutes + " phút";
     }
 
     /** Nhan tieng Viet ngan gon cho ly do thieu du lieu. */
@@ -343,7 +453,8 @@ public class TrackingService {
                 route,
                 simulationEnabled,
                 age,
-                notices);
+                notices,
+                shipment(order));
     }
 
     // ===================== Ghi du lieu =====================

@@ -139,6 +139,61 @@ public class Order {
     @Column(name = "delivery_lng")
     private Double deliveryLng;
 
+    // ===== Quá trình giao hàng mô phỏng (yêu cầu nâng cấp) =====
+    // Tất cả đều nullable và KHÔNG có giá trị mặc định trong mã: đơn tạo trước
+    // khi có chức năng này không có dữ liệu giao hàng, và ddl-auto=update không
+    // thể thêm cột NOT NULL vào bảng đã có dòng. Đơn cũ vì vậy vẫn đọc được.
+
+    /**
+     * Địa chỉ kho lấy hàng, chụp lại lúc xác nhận đơn.
+     *
+     * <p>Chụp lại chứ không đọc cấu hình mỗi lần hiển thị: nếu cửa hàng đổi kho,
+     * đơn cũ vẫn phải kể đúng nó đã đi từ đâu.
+     */
+    @Column(name = "warehouse_address", length = 500)
+    private String warehouseAddress;
+
+    /** Khoảng cách đường đi thật (km). Null = chưa tính được. */
+    @Column(name = "distance_km")
+    private Double distanceKm;
+
+    /** Thời gian giao dự kiến (phút): chuẩn bị + đi đường. Null = chưa tính được. */
+    @Column(name = "estimated_delivery_minutes")
+    private Integer estimatedDeliveryMinutes;
+
+    /**
+     * Mốc hệ thống phải tự chuyển đơn sang "Đã giao".
+     *
+     * <p>Đây là dữ liệu bền trong DB chứ không phải bộ đếm trong bộ nhớ: nhờ nó mà
+     * tiến trình nền tắt/bật lại vẫn biết đơn nào đã tới hạn, và không phụ thuộc
+     * vào việc trình duyệt của khách có đang mở hay không.
+     */
+    @Column(name = "estimated_delivery_at")
+    private LocalDateTime estimatedDeliveryAt;
+
+    /** Nhân viên bấm xác nhận đơn lúc nào. Null = chưa xác nhận. */
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+
+    /** Đơn bắt đầu được giao lúc nào. Null = chưa giao. */
+    @Column(name = "shipping_started_at")
+    private LocalDateTime shippingStartedAt;
+
+    /** Đơn giao xong lúc nào. Null = chưa giao xong. */
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
+    /**
+     * Nguồn của con số khoảng cách, để giao diện nói thật về độ tin cậy.
+     *
+     * <p>{@code ROUTE} = quãng đường thật từ dịch vụ dẫn đường; {@code STRAIGHT} =
+     * đường chim bay khi dịch vụ dẫn đường không dùng được; {@code FALLBACK} =
+     * không có toạ độ nên dùng thời gian mặc định của cấu hình. Không bao giờ ghi
+     * một con số mà không nói nó đến từ đâu.
+     */
+    @Column(name = "estimate_source", length = 20)
+    private String estimateSource;
+
     // ===== Vết hủy đơn (chức năng 1) =====
 
     /** Trạng thái hoàn tiền sau khi hủy đơn đã thu tiền. Null = không cần hoàn. */
@@ -426,6 +481,97 @@ public class Order {
     @Transient
     public boolean hasDeliveryPoint() {
         return deliveryLat != null && deliveryLng != null;
+    }
+
+    public String getWarehouseAddress() {
+        return warehouseAddress;
+    }
+
+    public void setWarehouseAddress(String warehouseAddress) {
+        this.warehouseAddress = warehouseAddress;
+    }
+
+    public Double getDistanceKm() {
+        return distanceKm;
+    }
+
+    public void setDistanceKm(Double distanceKm) {
+        this.distanceKm = distanceKm;
+    }
+
+    public Integer getEstimatedDeliveryMinutes() {
+        return estimatedDeliveryMinutes;
+    }
+
+    public void setEstimatedDeliveryMinutes(Integer estimatedDeliveryMinutes) {
+        this.estimatedDeliveryMinutes = estimatedDeliveryMinutes;
+    }
+
+    public LocalDateTime getEstimatedDeliveryAt() {
+        return estimatedDeliveryAt;
+    }
+
+    public void setEstimatedDeliveryAt(LocalDateTime estimatedDeliveryAt) {
+        this.estimatedDeliveryAt = estimatedDeliveryAt;
+    }
+
+    public LocalDateTime getConfirmedAt() {
+        return confirmedAt;
+    }
+
+    public void setConfirmedAt(LocalDateTime confirmedAt) {
+        this.confirmedAt = confirmedAt;
+    }
+
+    public LocalDateTime getShippingStartedAt() {
+        return shippingStartedAt;
+    }
+
+    public void setShippingStartedAt(LocalDateTime shippingStartedAt) {
+        this.shippingStartedAt = shippingStartedAt;
+    }
+
+    public LocalDateTime getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public void setDeliveredAt(LocalDateTime deliveredAt) {
+        this.deliveredAt = deliveredAt;
+    }
+
+    public String getEstimateSource() {
+        return estimateSource;
+    }
+
+    public void setEstimateSource(String estimateSource) {
+        this.estimateSource = estimateSource;
+    }
+
+    /**
+     * Tỉ lệ quãng đường đã đi, 0..1. Null = không tính được.
+     *
+     * <p>Tính từ mốc thời gian thật trong DB chứ không từ bộ đếm của trình duyệt,
+     * nên hai máy khác nhau mở cùng một đơn sẽ thấy cùng một vị trí xe.
+     */
+    @Transient
+    public Double getDeliveryProgress() {
+        if (shippingStartedAt == null || estimatedDeliveryAt == null) {
+            return null;
+        }
+        LocalDateTime done = deliveredAt != null ? deliveredAt : LocalDateTime.now();
+        long total = java.time.Duration.between(shippingStartedAt, estimatedDeliveryAt).toSeconds();
+        if (total <= 0) {
+            return deliveredAt != null ? 1.0 : 0.0;
+        }
+        long elapsed = java.time.Duration.between(shippingStartedAt, done).toSeconds();
+        double ratio = (double) elapsed / (double) total;
+        return Math.max(0.0, Math.min(1.0, ratio));
+    }
+
+    /** Don dang trong tay don vi giao va da co moc gio de dem nguoc. */
+    @Transient
+    public boolean isInTransit() {
+        return status == Status.SHIPPING && estimatedDeliveryAt != null;
     }
 
     public LocalDateTime getCancelledAt() {

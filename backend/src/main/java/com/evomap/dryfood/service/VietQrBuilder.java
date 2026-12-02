@@ -44,7 +44,7 @@ public final class VietQrBuilder {
      * @param accountNo   so tai khoan nhan
      * @param amount      so tien VND, lam tron ve so nguyen; {@code <= 0} thi khong
      *                    ghi so tien (khach tu nhap)
-     * @param content     noi dung chuyen khoan, vi du "DRYFOOD DH2026..."
+     * @param content     noi dung chuyen khoan, vi du "THANHTOAN DH2026..."
      * @return chuoi QR da co CRC o cuoi
      */
     public static String build(String bankBin, String accountNo, long amount, String content) {

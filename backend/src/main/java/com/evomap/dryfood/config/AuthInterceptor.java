@@ -97,8 +97,18 @@ public class AuthInterceptor implements HandlerInterceptor {
         boolean shipperLocationWrite = method.equals("POST")
                 && (path.endsWith("/shipper-location") || path.endsWith("/simulate-shipper"));
 
+        // Xac nhan don hang: chi nhan vien. POST vao /api/orders/** mac dinh khong bi
+        // chan vi khach can dat hang, nen phai liet ke rieng. Khach ma tu xac nhan
+        // duoc don thi don tu nhay sang "Dang giao" va tu thanh "Da giao" — huy don
+        // cung khong con duoc nua.
+        //
+        // So sanh "/confirm" chu khong phai "confirm": "/api/orders/5/payment-confirm"
+        // cung chua chuoi con "confirm", dung endsWith("-confirm") thi khong dinh.
+        boolean confirmOrder = method.equals("POST") && path.endsWith("/confirm");
+
         // Admin-only areas
         boolean adminArea = paymentReconcile
+                || confirmOrder
                 || shipperLocationWrite
                 || path.startsWith("/api/customers")
                 || path.startsWith("/api/dashboard")

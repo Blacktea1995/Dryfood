@@ -83,7 +83,8 @@ public class TrackingController {
                 view.timeline(), view.shop(), view.delivery(), view.shipper(), view.route(),
                 view.simulation(),
                 TrackingService.humanAge(saved.getUpdatedAt()),
-                view.notices());
+                view.notices(),
+                view.shipment());
     }
 
     /**

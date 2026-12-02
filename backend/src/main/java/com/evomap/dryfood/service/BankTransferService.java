@@ -15,8 +15,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class BankTransferService {
 
-    /** Tien to noi dung chuyen khoan, dat truoc ma don de doi soat sao ke. */
-    public static final String CONTENT_PREFIX = "DRYFOOD";
+    /**
+     * Tien to noi dung chuyen khoan, dat truoc ma don de doi soat sao ke.
+     *
+     * <p>Yeu cau nang cap (muc 6) chi dinh ro noi dung dang {@code THANHTOAN <ma don>},
+     * vi du {@code THANHTOAN DH123456}. Doi tu "DRYFOOD" sang day la doi mot hang so
+     * duy nhat: {@link VietQrBuilder} khong biet gi ve tien to, no chi nhan chuoi
+     * noi dung tu noi goi.
+     */
+    public static final String CONTENT_PREFIX = "THANHTOAN";
 
     private final String bankBin;
     private final String accountNo;

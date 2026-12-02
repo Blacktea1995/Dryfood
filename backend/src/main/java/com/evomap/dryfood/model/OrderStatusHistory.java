@@ -48,6 +48,17 @@ public class OrderStatusHistory {
     @Column(nullable = false, length = 20)
     private Order.Status status;
 
+    /**
+     * Trạng thái trước lần đổi này. Null với dòng đầu tiên (đơn vừa tạo) và với
+     * dòng lịch sử ghi trước khi có cột này.
+     *
+     * <p>Cột nullable là bắt buộc: bảng đã có dữ liệu thật, và
+     * {@code ddl-auto=update} không thêm được cột NOT NULL vào bảng đang có dòng.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "old_status", length = 20)
+    private Order.Status oldStatus;
+
     @Column(length = 500)
     private String note;
 
@@ -78,6 +89,13 @@ public class OrderStatusHistory {
         this.actorName = actorName;
     }
 
+    /** Dòng lịch sử có ghi lại trạng thái trước đó (dùng cho luồng giao hàng). */
+    public OrderStatusHistory(Order order, Order.Status oldStatus, Order.Status status,
+                              String note, Actor actorType, String actorName) {
+        this(order, status, note, actorType, actorName);
+        this.oldStatus = oldStatus;
+    }
+
     public Long getId() {
         return id;
     }
@@ -105,6 +123,39 @@ public class OrderStatusHistory {
 
     public void setStatus(Order.Status status) {
         this.status = status;
+    }
+
+    public Order.Status getOldStatus() {
+        return oldStatus;
+    }
+
+    public void setOldStatus(Order.Status oldStatus) {
+        this.oldStatus = oldStatus;
+    }
+
+    /**
+     * Bí danh của {@link #getStatus()} theo cách gọi trong yêu cầu
+     * ({@code new_status}).
+     *
+     * <p>Giữ nguyên cột {@code status} làm nguồn sự thật: toàn bộ mã đang chạy
+     * (dòng thời gian, truy vấn, giao diện) đọc {@code status}, đổi tên cột sẽ phá
+     * vỡ những chỗ đó mà không đem lại gì. Bí danh chỉ để API đọc rõ nghĩa hơn.
+     */
+    @Transient
+    public Order.Status getNewStatus() {
+        return status;
+    }
+
+    /** Bí danh của {@link #getCreatedAt()} theo cách gọi {@code changed_at}. */
+    @Transient
+    public LocalDateTime getChangedAt() {
+        return createdAt;
+    }
+
+    /** Bí danh của {@link #getActorName()} theo cách gọi {@code changed_by}. */
+    @Transient
+    public String getChangedBy() {
+        return actorName;
     }
 
     public String getNote() {

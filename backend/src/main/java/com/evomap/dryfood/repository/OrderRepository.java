@@ -5,6 +5,7 @@ import com.evomap.dryfood.model.Order.PaymentMethod;
 import com.evomap.dryfood.model.Order.PaymentStatus;
 import com.evomap.dryfood.model.Order.Status;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -143,4 +144,47 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
            "FROM OrderItem oi WHERE oi.order.status <> :excluded " +
            "GROUP BY oi.product.id ORDER BY SUM(oi.quantity) DESC")
     List<Object[]> topProductsBySold(@Param("excluded") Status excluded);
+
+    // ===== Giao hang mo phong: xu ly nen va cuu du lieu cu =====
+
+    /**
+     * Don dang giao va da toi han giao, de tien trinh nen chuyen sang DELIVERED.
+     *
+     * <p>Dieu kien {@code status = SHIPPING} nam ngay trong truy van: neu mot vong
+     * quet khac (hoac nhan vien) da chuyen don truoc do thi don nay khong con trong
+     * ket qua, nen khong co lan cap nhat thu hai.
+     *
+     * <p>Don co {@code estimatedDeliveryAt} null khong duoc lay: khong co moc gio thi
+     * khong co gi de toi han. Nhung don do duoc va rieng luc khoi dong.
+     */
+    @Query("SELECT o FROM Order o WHERE o.status = com.evomap.dryfood.model.Order$Status.SHIPPING "
+            + "AND o.estimatedDeliveryAt IS NOT NULL AND o.estimatedDeliveryAt <= :now "
+            + "ORDER BY o.estimatedDeliveryAt ASC")
+    List<Order> findDueForDelivery(@Param("now") LocalDateTime now);
+
+    /**
+     * Don dang giao nhung thieu moc gio giao (du lieu cu truoc khi co chuc nang).
+     *
+     * <p>Can va, neu khong thi cac don nay nam im o "Dang giao" vinh vien vi khong
+     * bao gio toi han.
+     */
+    @Query("SELECT o FROM Order o WHERE o.status = com.evomap.dryfood.model.Order$Status.SHIPPING "
+            + "AND o.estimatedDeliveryAt IS NULL")
+    List<Order> findShippingWithoutEta();
+
+    /**
+     * Chuyen don sang DELIVERED chi khi no van dang SHIPPING.
+     *
+     * <p>Day la chot chong cap nhat trung: cau UPDATE tu kiem tra trang thai trong
+     * cung mot cau lenh, nen hai tien trinh chay song song thi dung mot cau tra ve
+     * 1 dong. So dong tra ve la can cu de quyet dinh co ghi lich su hay khong —
+     * ghi lich su truoc roi moi update se tao dong mo coi.
+     *
+     * @return 1 neu lan goi nay thuc su doi trang thai, 0 neu don da doi roi
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Order o SET o.status = com.evomap.dryfood.model.Order$Status.DELIVERED, "
+            + "o.deliveredAt = :now "
+            + "WHERE o.id = :id AND o.status = com.evomap.dryfood.model.Order$Status.SHIPPING")
+    int markDeliveredIfShipping(@Param("id") Long id, @Param("now") LocalDateTime now);
 }

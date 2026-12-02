@@ -6,6 +6,7 @@ import com.evomap.dryfood.model.Order;
 import com.evomap.dryfood.model.OrderStatusHistory;
 import com.evomap.dryfood.model.User;
 import com.evomap.dryfood.service.OrderCancellationService;
+import com.evomap.dryfood.service.OrderDeliveryService;
 import com.evomap.dryfood.service.OrderRequest;
 import com.evomap.dryfood.service.OrderService;
 import jakarta.validation.Valid;
@@ -22,11 +23,14 @@ public class OrderController {
 
     private final OrderService orderService;
     private final OrderCancellationService cancellationService;
+    private final OrderDeliveryService deliveryService;
 
     public OrderController(OrderService orderService,
-                          OrderCancellationService cancellationService) {
+                          OrderCancellationService cancellationService,
+                          OrderDeliveryService deliveryService) {
         this.orderService = orderService;
         this.cancellationService = cancellationService;
+        this.deliveryService = deliveryService;
     }
 
     @GetMapping
@@ -121,6 +125,31 @@ public class OrderController {
 
     /** Ly do huy don do khach chon. */
     public record CancelRequest(String reason, String note) {
+    }
+
+    /**
+     * Nhan vien xac nhan don hang.
+     *
+     * <p>Sau khi goi thanh cong, don KHONG con o trang thai "Cho xac nhan" ma da
+     * sang "Dang giao" va co san moc gio tu dong chuyen "Da giao". Do la yeu cau
+     * nghiep vu: khong bat nhan vien bam them buoc nao. Khach van thay du hai moc
+     * "Da xac nhan" va "Dang giao" trong dong thoi gian vi ca hai duoc ghi lich su.
+     *
+     * <p>Bao mat hai lop: {@code AuthInterceptor} chan moi POST ket thuc bang
+     * {@code /confirm} khong phai admin, va o day kiem tra lai lan nua. Mot lop
+     * khong du — mot thay doi nho trong interceptor la du de khach tu xac nhan don
+     * cua minh va tu day no sang "Da giao".
+     *
+     * <p>Ma loi: 403 khong phai admin, 404 khong co don, 409 don khong con o trang
+     * thai cho xac nhan (kem trang thai hien tai).
+     */
+    @PostMapping("/{id}/confirm")
+    public Order confirm(@PathVariable Long id, @RequestAttribute("user") User user) {
+        if (user.getRole() != User.Role.ADMIN) {
+            throw new BadRequestException(
+                    "Chỉ nhân viên mới được xác nhận đơn hàng.");
+        }
+        return deliveryService.confirm(id, user.getName());
     }
 
     @DeleteMapping("/{id}")
