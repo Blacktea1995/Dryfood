@@ -365,6 +365,22 @@ public class Order {
         return effectivePaymentStatus() == PaymentStatus.PAID;
     }
 
+    /**
+     * Khach con tu huy duoc don nay khong.
+     *
+     * <p>Chi de giao dien biet khi nao hien nut. Luat that van nam o
+     * {@code OrderCancellationService}, noi se tu choi neu goi sai — truong nay
+     * khong thay the viec kiem tra o server, chi tranh cho khach bam vao mot nut
+     * chac chan bi tu choi.
+     *
+     * <p>Co y KHONG dat ten kieu {@code getCanCancel}: Jackson se doi thanh
+     * {@code canCancel}, trong khi {@code isCanCancel} cho ra dung ten do.
+     */
+    @Transient
+    public boolean isCanCancel() {
+        return status == Status.PENDING || status == Status.CONFIRMED;
+    }
+
     public LocalDateTime getCancelledAt() {
         return cancelledAt;
     }

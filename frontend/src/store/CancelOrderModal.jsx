@@ -28,7 +28,7 @@ const NOTE_MAX = 200;
  * Bắt khách chọn lý do chứ không hủy một cú bấm: lý do là dữ liệu cửa hàng dùng để
  * xử lý hoàn tiền và biết vì sao đơn bị bỏ. Chọn "Lý do khác" thì buộc ghi rõ.
  */
-export default function CancelOrderModal({ open, order, onClose, onDone }) {
+export default function CancelOrderModal({ open, order, onClose, onDone, onStale }) {
   const [reason, setReason] = useState(REASONS[0]);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -54,7 +54,15 @@ export default function CancelOrderModal({ open, order, onClose, onDone }) {
       await api.cancelOrder(order.id, reason, note.trim() || null);
       onDone();
     } catch (err) {
-      setError(err.message);
+      // 409 = đơn vừa chuyển sang trạng thái không hủy được (thường là đã giao cho
+      // đơn vị vận chuyển). Nói đúng việc đã xảy ra thay vì để khách đoán, và đóng
+      // modal để danh sách được làm mới — đơn đã khác với thứ khách đang nhìn.
+      if (err.status === 409) {
+        setError('Đơn đã được giao cho đơn vị vận chuyển nên không thể hủy.');
+        if (onStale) onStale();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setSubmitting(false);
     }

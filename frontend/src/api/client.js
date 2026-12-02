@@ -33,7 +33,11 @@ async function request(path, options = {}) {
       } catch { /* ignore */ }
     }
     const msg = data?.message || data?.error || 'Yêu cầu thất bại (HTTP ' + res.status + ')';
-    throw new Error(msg);
+    // Gan ma HTTP vao loi de noi goi phan biet duoc 409 (xung dot trang thai) voi
+    // loi khac, va hien dung thong bao thay vi doan theo chuoi message.
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }

@@ -423,6 +423,16 @@ export default function Orders() {
                     {o.paymentMethod === 'TRANSFER' && (
                       <PaymentBadge status={o.paymentStatus} />
                     )}
+                    {o.refundStatus === 'PENDING_REVIEW' && (
+                      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-warning-bg text-warning border border-warning/30">
+                        Cần hoàn tiền
+                      </span>
+                    )}
+                    {o.refundStatus === 'REFUNDED' && (
+                      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-forest-100 text-forest-800">
+                        Đã hoàn tiền
+                      </span>
+                    )}
                   </div>
                 </td>
                     <td className="px-4 py-3 text-ink-soft text-xs">{fmtDateTime(o.createdAt)}</td>
@@ -637,6 +647,31 @@ export default function Orders() {
               <span>Thanh toán:</span>
               <b className="text-ink">{detail.paymentMethod === 'TRANSFER' ? 'Chuyển khoản' : 'Khi nhận hàng (COD)'}</b>
             </div>
+
+            {/* Đơn bị hủy: lý do là dữ liệu cửa hàng cần, không được ẩn đi */}
+            {detail.status === 'CANCELLED' && (
+              <div className="rounded-control border border-line bg-bone-100 p-3 space-y-1">
+                <p className="text-sm font-semibold text-ink inline-flex items-center gap-1.5">
+                  <Icon name="XCircle" size={16} />
+                  Đơn đã hủy
+                </p>
+                <p className="text-sm text-ink-soft">
+                  Lý do: <b className="text-ink">{detail.cancelReason || '—'}</b>
+                </p>
+                <p className="text-xs text-ink-faint">
+                  {detail.cancelledBy ? `Bởi ${detail.cancelledBy}` : 'Người hủy: —'}
+                  {detail.cancelledAt ? ` · ${fmtDateTime(detail.cancelledAt)}` : ''}
+                </p>
+                {detail.refundStatus === 'PENDING_REVIEW' && (
+                  <p className="text-xs font-semibold text-warning bg-warning-bg border border-warning/30 rounded px-2 py-1 mt-1">
+                    Cần hoàn tiền cho khách
+                  </p>
+                )}
+                {detail.refundStatus === 'REFUNDED' && (
+                  <p className="text-xs font-semibold text-success">Đã hoàn tiền</p>
+                )}
+              </div>
+            )}
 
             {/* Đối soát chuyển khoản: chỉ nhân viên thấy và chỉ nhân viên bấm được */}
             {detail.paymentMethod === 'TRANSFER' && (

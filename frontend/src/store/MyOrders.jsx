@@ -25,6 +25,13 @@ export default function MyOrders() {
   const [timeline, setTimeline] = useState([]);
   const [qrOpen, setQrOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   useEffect(() => {
     load();
@@ -121,7 +128,15 @@ export default function MyOrders() {
                     <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
                     <td className="px-4 py-3 text-ink-soft text-xs">{fmtDateTime(o.createdAt)}</td>
                     <td className="px-4 py-3">
-                      <div className="flex justify-end">
+                      <div className="flex items-center justify-end gap-2">
+                        {canCancel(o) && (
+                          <button
+                            onClick={() => { setDetail(o); setCancelOpen(true); }}
+                            className="px-3 py-1.5 rounded-control text-xs font-semibold bg-bone-100 hover:bg-rose-50 text-danger border border-line"
+                          >
+                            Hủy đơn
+                          </button>
+                        )}
                         <button
                           onClick={() => openDetail(o)}
                           className="px-3 py-1.5 rounded-control text-xs font-semibold bg-bone-100 hover:bg-bone-200 text-ink"
@@ -288,6 +303,19 @@ export default function MyOrders() {
         )}
       </Modal>
 
+      {toast && (
+        <div
+          className="fixed bottom-24 md:bottom-8 left-4 right-4 md:left-auto md:right-8 md:w-80 z-[60] rounded-card border border-success/30 bg-forest-800 text-bone-50 px-4 py-3 text-sm shadow-lg toast-enter"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Icon name="CheckCircle" size={18} weight="bold" />
+            {toast}
+          </span>
+        </div>
+      )}
+
       <BankTransferModal
         open={qrOpen}
         orderId={detail?.id}
@@ -305,6 +333,14 @@ export default function MyOrders() {
         onDone={() => {
           setCancelOpen(false);
           setDetail(null);
+          setToast('Đã hủy đơn hàng.');
+          load();
+        }}
+        onStale={() => {
+          // Đơn đã đổi trạng thái ở phía server. Nạp lại đơn và danh sách, nhưng
+          // KHÔNG đóng modal: khách còn phải đọc câu giải thích vì sao không hủy
+          // được. Đóng modal ngay là nuốt mất thông báo vừa hiện.
+          if (detail) refreshDetail(detail.id);
           load();
         }}
       />
@@ -313,13 +349,15 @@ export default function MyOrders() {
 }
 
 /**
- * Khách tự hủy được khi đơn chưa bắt đầu giao.
+ * Khách tự hủy được không.
  *
- * Điều kiện này lặp lại ở server (nguồn sự thật). Ở đây chỉ để giao diện không
- * hiện nút bấm vào sẽ bị từ chối.
+ * Server gửi kèm cờ `canCancel` đã tính sẵn — dùng nó thay vì tự đoán lại luật ở
+ * đây. Chép luật sang giao diện là hai nguồn sự thật, rồi khi luật đổi thì một bên
+ * quên và khách bấm nút nhận lỗi. Chỉ khi server cũ chưa trả cờ (đơn tải trước khi
+ * cập nhật) mới đoán theo trạng thái.
  */
 function canCancel(order) {
   if (!order) return false;
-  if (order.status !== 'PENDING' && order.status !== 'CONFIRMED') return false;
-  return true;
+  if (typeof order.canCancel === 'boolean') return order.canCancel;
+  return order.status === 'PENDING' || order.status === 'CONFIRMED';
 }

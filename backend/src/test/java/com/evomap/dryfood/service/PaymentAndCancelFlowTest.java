@@ -377,6 +377,49 @@ class PaymentAndCancelFlowTest {
     }
 
     @Test
+    @DisplayName("Cờ canCancel mà giao diện dùng khớp đúng luật hủy của server")
+    void canCancelFlagMatchesServerRule() {
+        Order pending = bankOrder(owner);
+        assertTrue(pending.isCanCancel(), "don cho xac nhan phai huy duoc");
+
+        // Da sang dang giao: co phai tat ngay, neu khong giao dien van hien nut
+        // va khach bam vao chi nhan 409.
+        pending.setStatus(Status.SHIPPING);
+        orderRepository.save(pending);
+        assertFalse(pending.isCanCancel());
+
+        pending.setStatus(Status.CANCELLED);
+        assertFalse(pending.isCanCancel());
+
+        for (Status st : OrderCancellationService.cancellableStatuses()) {
+            Order o = new Order(owner);
+            o.setStatus(st);
+            assertTrue(o.isCanCancel(), "trang thai " + st + " nam trong danh sach huy duoc");
+        }
+    }
+
+    @Test
+    @DisplayName("Đơn đã hủy không chuyển tiếp được sang trạng thái giao hàng")
+    void cancelledOrderCannotMoveToShipping() {
+        Order order = bankOrder(owner);
+        Order cancelled = cancellationService.cancelByCustomer(order.getId(), owner.getId(),
+                OrderCancellationService.CUSTOMER_REASONS.get(0), null);
+        assertEquals(Status.CANCELLED, cancelled.getStatus());
+
+        OrderService orderService = new OrderService(orderRepository, customerRepository,
+                productRepository, historyRepository, voucherRepository, voucherUsageRepository,
+                null, null, cancellationService);
+
+        // Yeu cau nghiep vu: "don da huy khong chuyen sang trang thai giao hang duoc".
+        ConflictException ex = assertThrows(ConflictException.class, () ->
+                orderService.applyStatus(cancelled, Status.SHIPPING, "Giao hang", 
+                        OrderStatusHistory.Actor.STAFF, "Nhan vien"));
+        assertEquals(Status.CANCELLED, orderRepository.findById(order.getId()).orElseThrow().getStatus());
+        assertTrue(ex.getMessage().contains("da huy") || ex.getMessage().contains("đã hủy"),
+                "thong bao phai noi ro don da huy, thuc te: " + ex.getMessage());
+    }
+
+    @Test
     @DisplayName("Trạng thái cho phép khách hủy chỉ là chờ xác nhận và đã xác nhận")
     void cancellableStatusesAreDeclaredOnce() {
         assertEquals(List.of(Status.PENDING, Status.CONFIRMED),
