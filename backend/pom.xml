@@ -50,6 +50,16 @@
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!--
+      H2 chi dung cho TEST: chay test tich hop tren CSDL trong bo nho, khong can
+      MySQL dang chay. Pham vi `test` nen khong lot vao jar production.
+    -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>2.3.232</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

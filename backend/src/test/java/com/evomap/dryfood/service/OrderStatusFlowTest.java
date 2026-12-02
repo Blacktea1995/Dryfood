@@ -1,0 +1,148 @@
+package com.evomap.dryfood.service;
+
+import com.evomap.dryfood.exception.ConflictException;
+import com.evomap.dryfood.model.Customer;
+import com.evomap.dryfood.model.Order;
+import com.evomap.dryfood.model.Order.Status;
+import com.evomap.dryfood.model.OrderItem;
+import com.evomap.dryfood.model.OrderStatusHistory;
+import com.evomap.dryfood.model.Product;
+import com.evomap.dryfood.repository.CustomerRepository;
+import com.evomap.dryfood.repository.OrderRepository;
+import com.evomap.dryfood.repository.OrderStatusHistoryRepository;
+import com.evomap.dryfood.repository.ProductRepository;
+import com.evomap.dryfood.repository.VoucherRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Kiem tra luong doi trang thai don hang va viec ghi dong thoi gian.
+ *
+ * <p>Chay tren H2 trong bo nho (khong can MySQL). Day la nen tang cho ca 5 chuc
+ * nang: moi thay doi trang thai phai de lai mot dong lich su co nguoi thuc hien,
+ * va don da huy phai la trang thai cuoi.
+ */
+@DataJpaTest
+@ActiveProfiles("test")
+class OrderStatusFlowTest {
+
+    @Autowired
+    private OrderRepository orderRepository;
+    @Autowired
+    private CustomerRepository customerRepository;
+    @Autowired
+    private ProductRepository productRepository;
+    @Autowired
+    private OrderStatusHistoryRepository historyRepository;
+    @Autowired
+    private VoucherRepository voucherRepository;
+
+    private OrderService orderService;
+    private Product product;
+    private Customer customer;
+
+    @BeforeEach
+    void setUp() {
+        orderService = new OrderService(orderRepository, customerRepository, productRepository,
+                historyRepository, voucherRepository);
+        customer = customerRepository.save(new Customer("Nguyen Van A", "a@example.com", "0900000000", "Hanoi"));
+        product = productRepository.save(new Product("Yen mach", "SP001", "Ngu coc", "goi",
+                100_000.0, 10, "Mo ta", null));
+    }
+
+    /** Tao mot don PENDING co san 2 san pham. */
+    private Order newOrder() {
+        Order order = new Order(customer);
+        order.addItem(new OrderItem(product, 2));
+        order.setTotalAmount(200_000.0);
+        return orderRepository.save(order);
+    }
+
+    @Test
+    @DisplayName("Doi trang thai sinh dong lich su kem nguoi thuc hien")
+    void statusChangeWritesHistoryWithActor() {
+        Order order = newOrder();
+
+        orderService.updateStatus(order.getId(), "CONFIRMED", "Da goi xac nhan",
+                OrderStatusHistory.Actor.STAFF, "Quan tri vien");
+
+        List<OrderStatusHistory> rows = historyRepository
+                .findByOrderIdOrderByCreatedAtAsc(order.getId());
+        assertEquals(1, rows.size());
+        OrderStatusHistory row = rows.get(0);
+        assertEquals(Status.CONFIRMED, row.getStatus());
+        assertEquals(OrderStatusHistory.Actor.STAFF, row.getActorType());
+        assertEquals("Quan tri vien", row.getActorName());
+        assertEquals("Da goi xac nhan", row.getNote());
+    }
+
+    @Test
+    @DisplayName("Doi sang cung trang thai khong sinh dong lich su rac")
+    void sameStatusIsNoop() {
+        Order order = newOrder();
+
+        orderService.updateStatus(order.getId(), "PENDING", "khong doi gi",
+                OrderStatusHistory.Actor.STAFF, "NV");
+
+        assertTrue(historyRepository.findByOrderIdOrderByCreatedAtAsc(order.getId()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Huy don hoan lai ton kho dung so luong")
+    void cancelRestoresStock() {
+        Order order = newOrder();
+        product.setStock(8);
+        productRepository.save(product);
+
+        orderService.updateStatus(order.getId(), "CANCELLED", "Khach doi y",
+                OrderStatusHistory.Actor.CUSTOMER, "Nguyen Van A");
+
+        assertEquals(10, productRepository.findById(product.getId()).orElseThrow().getStock());
+        assertEquals(Status.CANCELLED, orderRepository.findById(order.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    @DisplayName("Don da huy la trang thai cuoi: khong the chuyen sang giao hang")
+    void cancelledIsTerminal() {
+        Order order = newOrder();
+        orderService.updateStatus(order.getId(), "CANCELLED", "Khach huy",
+                OrderStatusHistory.Actor.CUSTOMER, "Nguyen Van A");
+
+        assertThrows(ConflictException.class, () ->
+                orderService.updateStatus(order.getId(), "SHIPPING", "thu chuyen",
+                        OrderStatusHistory.Actor.STAFF, "NV"));
+    }
+
+    @Test
+    @DisplayName("Trang thai khong hop le bi tu choi, khong lam hong don")
+    void rejectsUnknownStatus() {
+        Order order = newOrder();
+
+        assertThrows(RuntimeException.class, () ->
+                orderService.updateStatus(order.getId(), "KHONG_CO_THAT", null,
+                        OrderStatusHistory.Actor.STAFF, "NV"));
+        assertEquals(Status.PENDING, orderRepository.findById(order.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    @DisplayName("Dong thoi gian cua don cu (chua co lich su) khong bi trong")
+    void timelineFallbackForLegacyOrder() {
+        Order order = newOrder();
+
+        List<OrderStatusHistory> rows = orderService.timeline(order.getId());
+
+        assertEquals(1, rows.size());
+        assertEquals(Status.PENDING, rows.get(0).getStatus());
+        assertEquals(OrderStatusHistory.Actor.SYSTEM, rows.get(0).getActorType());
+    }
+}

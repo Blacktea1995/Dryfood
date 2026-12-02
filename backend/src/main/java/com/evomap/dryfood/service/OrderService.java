@@ -1,6 +1,7 @@
 package com.evomap.dryfood.service;
 
 import com.evomap.dryfood.exception.BadRequestException;
+import com.evomap.dryfood.exception.ConflictException;
 import com.evomap.dryfood.exception.NotFoundException;
 import com.evomap.dryfood.model.Customer;
 import com.evomap.dryfood.model.Order;
@@ -117,8 +118,27 @@ public class OrderService {
                 .orElseThrow(() -> new NotFoundException("Khong tim thay don hang id=" + id));
     }
 
+    /**
+     * Dong thoi gian cua don.
+     *
+     * <p>Don tao truoc khi co bang lich su se khong co dong nao. Khi do dung mot
+     * dong duy nhat tu trang thai + ngay tao hien co de trang theo doi khong bi
+     * trong, thay vi bia ra cac moc khong co that.
+     */
     public List<OrderStatusHistory> timeline(Long orderId) {
-        return historyRepository.findByOrderIdOrderByCreatedAtAsc(orderId);
+        List<OrderStatusHistory> rows = historyRepository.findByOrderIdOrderByCreatedAtAsc(orderId);
+        if (!rows.isEmpty()) {
+            return rows;
+        }
+        Order order = findById(orderId);
+        OrderStatusHistory synthesized = new OrderStatusHistory(
+                order,
+                order.getStatus(),
+                "Trạng thái ghi nhận từ đơn cũ (chưa có lịch sử chi tiết)",
+                OrderStatusHistory.Actor.SYSTEM,
+                null);
+        synthesized.setCreatedAt(order.getCreatedAt());
+        return List.of(synthesized);
     }
 
     /**
@@ -176,16 +196,33 @@ public class OrderService {
         Order saved = orderRepository.save(order);
 
         // Ghi moc trang thai ban dau
-        addHistory(saved, Status.PENDING, "Don hang duoc tao");
+        addHistory(saved, Status.PENDING, "Đơn hàng được tạo", OrderStatusHistory.Actor.SYSTEM,
+                customer.getName());
 
         return saved;
     }
 
     /**
      * Cap nhat trang thai don hang + hoan lai ton kho khi huy + ghi dong thoi gian.
+     *
+     * <p>Giữ nguyên chu ky cu de khong pha vo loi goi dang co (mac dinh la STAFF).
      */
     @Transactional
     public Order updateStatus(Long id, String status, String note) {
+        return updateStatus(id, status, note, OrderStatusHistory.Actor.STAFF, null);
+    }
+
+    /**
+     * Cap nhat trang thai don hang, ghi lai nguoi thuc hien.
+     *
+     * <p>Day la mot trong hai cua duy nhat de doi trang thai don (cua con lai la
+     * {@code applyStatus} dung noi bo). Moi thay doi deu sinh mot dong
+     * {@link OrderStatusHistory} nen dong thoi gian luon day du.
+     */
+    @Transactional
+    public Order updateStatus(Long id, String status, String note,
+                              OrderStatusHistory.Actor actor,
+                              String actorName) {
         Order order = findById(id);
         Status newStatus;
         try {
@@ -193,18 +230,36 @@ public class OrderService {
         } catch (IllegalArgumentException ex) {
             throw new BadRequestException("Trang thai khong hop le: " + status);
         }
+        return applyStatus(order, newStatus, note, actor, actorName);
+    }
 
+    /**
+     * Doi trang thai mot don da load san va ghi lich su. Khong tu kiem tra quyen
+     * (noi goi phai kiem tra), nhung TU dong hoan kho khi chuyen sang huy va tu
+     * choi chuyen mot don da huy sang trang thai khac.
+     */
+    @Transactional
+    public Order applyStatus(Order order, Status newStatus, String note,
+                             OrderStatusHistory.Actor actor,
+                             String actorName) {
         if (newStatus == order.getStatus()) {
             return order;
         }
 
-        // Huy don: ghi lai stock da tru
-        if (newStatus == Status.CANCELLED && order.getStatus() != Status.CANCELLED) {
+        // Don da huy la trang thai cuoi: khong the quay lai luong giao hang.
+        if (order.getStatus() == Status.CANCELLED) {
+            throw new ConflictException(
+                    "Don hang da huy (" + order.getOrderCode() + ") nen khong the chuyen sang " + newStatus);
+        }
+
+        // Huy don: hoan lai stock da tru (chi khi truoc do con tru stock).
+        if (newStatus == Status.CANCELLED) {
             restoreStock(order);
         }
+
         order.setStatus(newStatus);
         Order saved = orderRepository.save(order);
-        addHistory(saved, newStatus, note);
+        addHistory(saved, newStatus, note, actor, actorName);
         return saved;
     }
 
@@ -220,8 +275,11 @@ public class OrderService {
         orderRepository.delete(order);
     }
 
-    private void addHistory(Order order, Status status, String note) {
-        OrderStatusHistory h = new OrderStatusHistory(order, status, note);
+    /** Ghi mot dong lich su trang thai (luon co nguoi thuc hien). */
+    private void addHistory(Order order, Status status, String note,
+                            OrderStatusHistory.Actor actor,
+                            String actorName) {
+        OrderStatusHistory h = new OrderStatusHistory(order, status, note, actor, actorName);
         historyRepository.save(h);
     }
 

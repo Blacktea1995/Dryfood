@@ -55,8 +55,10 @@ public class OrderController {
     }
 
     @PutMapping("/{id}/status")
-    public Order updateStatus(@PathVariable Long id, @RequestBody StatusUpdate body) {
-        return orderService.updateStatus(id, body.status(), body.note());
+    public Order updateStatus(@PathVariable Long id, @RequestBody StatusUpdate body,
+                              @RequestAttribute("user") User user) {
+        return orderService.updateStatus(id, body.status(), body.note(),
+                com.evomap.dryfood.model.OrderStatusHistory.Actor.STAFF, user.getName());
     }
 
     @GetMapping("/{id}/timeline")
