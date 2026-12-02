@@ -8,6 +8,7 @@ import { Icon, BtnPrimary, BtnGhost, CheckCircle, EmptyState } from './Ui.jsx';
 import { useInfoModal } from './InfoModal.jsx';
 import { applyServerReturnPolicy } from './footerContent.js';
 import ReturnPolicyModal from './ReturnPolicyModal.jsx';
+import VoucherPicker from './VoucherPicker.jsx';
 
 const PAYMENTS = [
   { value: 'COD', label: 'Thanh toán khi nhận', sub: 'Trả tiền khi nhận hàng (COD)', icon: 'CheckCircle' },
@@ -23,7 +24,6 @@ export default function Checkout() {
   const [address, setAddress] = useState(user?.address || '');
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('COD');
-  const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -131,22 +131,6 @@ export default function Checkout() {
     }
   }
 
-  async function applyVoucher() {
-    setError('');
-    if (!voucherCode.trim()) return;
-    try {
-      const res = await api.previewVoucher(voucherCode, total);
-      if (res.discount > 0) {
-        setAppliedVoucher({ code: voucherCode.trim().toUpperCase(), discount: res.discount });
-      } else {
-        setAppliedVoucher(null);
-        setError('Mã giảm giá không hợp lệ hoặc chưa đủ điều kiện.');
-      }
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   const inputClass = 'w-full px-3 py-2.5 rounded-control border border-line-strong bg-surface text-ink text-sm placeholder:text-ink-faint focus:ring-2 focus:ring-forest-500 focus:outline-none';
   const labelClass = 'block text-sm font-semibold text-ink mb-1.5';
 
@@ -248,31 +232,15 @@ export default function Checkout() {
               <span className="text-xl font-extrabold text-ink tabular">{fmtVND(finalTotal)} ₫</span>
             </div>
 
-            {/* Voucher */}
-            <div>
-              <label className={labelClass}>Mã giảm giá (nếu có)</label>
-              <div className="flex gap-2">
-                <input
-                  value={voucherCode}
-                  onChange={e => setVoucherCode(e.target.value)}
-                  placeholder="Nhập mã khuyến mãi"
-                  className={inputClass + ' uppercase'}
-                />
-                <button
-                  type="button"
-                  onClick={applyVoucher}
-                  className="px-4 py-2.5 rounded-control bg-forest-800 hover:bg-forest-700 text-bone-50 text-sm font-semibold transition-colors shrink-0"
-                >
-                  Áp dụng
-                </button>
-              </div>
-              {appliedVoucher && (
-                <div className="mt-2 text-xs text-success bg-success-bg border border-success/20 rounded-control px-3 py-2 inline-flex items-center gap-1">
-                  <Icon name="CheckCircle" size={14} />
-                  Mã {appliedVoucher.code}: giảm {fmtVND(appliedVoucher.discount)} ₫
-                </div>
-              )}
-            </div>
+            {/* Voucher: goi y theo hang tai khoan + ma nhap tay */}
+            <VoucherPicker
+              orderTotal={total}
+              paymentMethod={paymentMethod}
+              applied={appliedVoucher}
+              onApply={setAppliedVoucher}
+              onRemove={() => setAppliedVoucher(null)}
+              signedIn={!!user}
+            />
 
             {error && (
               <div className="flex items-center gap-2 rounded-control border border-rose-200 bg-rose-50 text-danger p-3 text-sm">

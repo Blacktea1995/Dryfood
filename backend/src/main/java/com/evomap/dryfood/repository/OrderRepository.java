@@ -75,6 +75,25 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Object[]> revenueByCategory(@Param("excluded") Status excluded);
 
     /** Dem so don theo tung trang thai. */
+    /**
+     * So don da hoan tat (DELIVERED) cua mot khach. Dung de phan hang tai khoan.
+     *
+     * <p>Chi tinh DELIVERED: don dang giao chua chac thanh cong, don huy khong
+     * duoc tinh (yeu cau nghiep vu).
+     */
+    @Query("SELECT COUNT(o) FROM Order o WHERE o.customer.id = :customerId AND o.status = com.evomap.dryfood.model.Order$Status.DELIVERED")
+    long countCompletedByCustomer(@Param("customerId") Long customerId);
+
+    /** So don hoan tat cua khach trong khoang thoi gian (tinh nguong VIP theo so don). */
+    @Query("SELECT COUNT(o) FROM Order o WHERE o.customer.id = :customerId " +
+           "AND o.status = com.evomap.dryfood.model.Order$Status.DELIVERED AND o.createdAt >= :from")
+    long countCompletedSince(@Param("customerId") Long customerId, @Param("from") LocalDateTime from);
+
+    /** Tong chi tieu cua khach tren cac don hoan tat trong khoang thoi gian (tinh nguong VIP). */
+    @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM Order o WHERE o.customer.id = :customerId " +
+           "AND o.status = com.evomap.dryfood.model.Order$Status.DELIVERED AND o.createdAt >= :from")
+    double sumCompletedSince(@Param("customerId") Long customerId, @Param("from") LocalDateTime from);
+
     @Query("SELECT o.status, COUNT(o) FROM Order o GROUP BY o.status")
     List<Object[]> countByStatusAll();
 

@@ -12,8 +12,22 @@ const EMPTY = {
   endDate: '',
   quantity: '',
   active: true,
-  description: ''
+  description: '',
+  name: '',
+  audience: 'ALL',
+  usageLimitPerUser: '',
+  applicablePaymentMethod: ''
 };
+
+/** Nhan hien thi cho doi tuong duoc dung voucher. */
+function audienceLabel(audience) {
+  switch (audience) {
+    case 'NEW': return 'Khách mới';
+    case 'RETURNING': return 'Khách thân thiết';
+    case 'VIP': return 'VIP';
+    default: return 'Tất cả';
+  }
+}
 
 function todayStr() {
   const d = new Date();
@@ -63,7 +77,11 @@ export default function Vouchers() {
       endDate: v.endDate,
       quantity: v.quantity ?? '',
       active: v.active,
-      description: v.description || ''
+      description: v.description || '',
+      name: v.name || '',
+      audience: v.audience || 'ALL',
+      usageLimitPerUser: v.usageLimitPerUser ?? '',
+      applicablePaymentMethod: v.applicablePaymentMethod || ''
     });
     setFormError('');
     setModalOpen(true);
@@ -84,7 +102,11 @@ export default function Vouchers() {
         endDate: form.endDate,
         quantity: form.quantity ? Number(form.quantity) : null,
         active: form.active,
-        description: form.description || null
+        description: form.description || null,
+        name: form.name || null,
+        audience: form.audience || 'ALL',
+        usageLimitPerUser: form.usageLimitPerUser ? Number(form.usageLimitPerUser) : null,
+        applicablePaymentMethod: form.applicablePaymentMethod || null
       };
       if (editingId) await api.updateVoucher(editingId, payload);
       else await api.createVoucher(payload);
@@ -141,6 +163,7 @@ export default function Vouchers() {
             <thead>
               <tr className="bg-bone-100/60 text-ink-soft text-left">
                 <th className="px-4 py-3 font-semibold">Mã</th>
+                <th className="px-4 py-3 font-semibold">Đối tượng</th>
                 <th className="px-4 py-3 font-semibold">Giảm giá</th>
                 <th className="px-4 py-3 font-semibold">Đơn tối thiểu</th>
                 <th className="px-4 py-3 font-semibold">Hiệu lực</th>
@@ -155,6 +178,7 @@ export default function Vouchers() {
                 return (
                   <tr key={v.id} className="hairline hover:bg-bone-50/60">
                     <td className="px-4 py-3 font-mono text-xs font-bold text-forest-700">{v.code}</td>
+                    <td className="px-4 py-3 text-ink-soft text-xs">{audienceLabel(v.audience)}</td>
                     <td className="px-4 py-3 font-semibold text-ink">
                       {displayValue(v)}
                       {v.type === 'PERCENT' && v.maxDiscount ? <span className="block text-xs text-ink-faint">tối đa {v.maxDiscount.toLocaleString('vi-VN')} ₫</span> : null}
@@ -234,6 +258,35 @@ export default function Vouchers() {
               <label className="block text-sm font-semibold text-ink mb-1">Ngày kết thúc</label>
               <input required type="date" value={form.endDate} onChange={e => setForm({ ...form, endDate: e.target.value })}
                 className="w-full px-3 py-2 border border-line-strong rounded-control text-sm focus:ring-2 focus:ring-forest-500 focus:outline-none" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-ink mb-1">Tên hiển thị</label>
+              <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
+                className="w-full px-3 py-2 border border-line-strong rounded-control text-sm focus:ring-2 focus:ring-forest-500 focus:outline-none" placeholder="Giảm 20% cho khách thân thiết" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-ink mb-1">Đối tượng được dùng</label>
+              <select value={form.audience} onChange={e => setForm({ ...form, audience: e.target.value })}
+                className="w-full px-3 py-2 border border-line-strong rounded-control text-sm focus:ring-2 focus:ring-forest-500 focus:outline-none">
+                <option value="ALL">Tất cả (khuyến mãi chung)</option>
+                <option value="NEW">Khách mới</option>
+                <option value="RETURNING">Khách thân thiết</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-ink mb-1">Lượt dùng mỗi người (trống = không giới hạn)</label>
+              <input type="number" min="1" value={form.usageLimitPerUser} onChange={e => setForm({ ...form, usageLimitPerUser: e.target.value })}
+                className="w-full px-3 py-2 border border-line-strong rounded-control text-sm focus:ring-2 focus:ring-forest-500 focus:outline-none" placeholder="1" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-ink mb-1">Chỉ dùng với thanh toán</label>
+              <select value={form.applicablePaymentMethod} onChange={e => setForm({ ...form, applicablePaymentMethod: e.target.value })}
+                className="w-full px-3 py-2 border border-line-strong rounded-control text-sm focus:ring-2 focus:ring-forest-500 focus:outline-none">
+                <option value="">Mọi phương thức</option>
+                <option value="COD">Khi nhận hàng (COD)</option>
+                <option value="TRANSFER">Chuyển khoản</option>
+              </select>
             </div>
             <div className="col-span-2">
               <label className="block text-sm font-semibold text-ink mb-1">Mô tả</label>

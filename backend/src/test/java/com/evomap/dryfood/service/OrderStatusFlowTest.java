@@ -12,6 +12,7 @@ import com.evomap.dryfood.repository.OrderRepository;
 import com.evomap.dryfood.repository.OrderStatusHistoryRepository;
 import com.evomap.dryfood.repository.ProductRepository;
 import com.evomap.dryfood.repository.VoucherRepository;
+import com.evomap.dryfood.repository.VoucherUsageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,8 @@ class OrderStatusFlowTest {
     private OrderStatusHistoryRepository historyRepository;
     @Autowired
     private VoucherRepository voucherRepository;
+    @Autowired
+    private VoucherUsageRepository voucherUsageRepository;
 
     private OrderService orderService;
     private Product product;
@@ -54,7 +57,9 @@ class OrderStatusFlowTest {
     @BeforeEach
     void setUp() {
         orderService = new OrderService(orderRepository, customerRepository, productRepository,
-                historyRepository, voucherRepository,
+                historyRepository, voucherRepository, voucherUsageRepository,
+                new VoucherSuggestionService(voucherRepository, voucherUsageRepository,
+                        new VoucherTierService(orderRepository, 2_000_000, 5, 365)),
                 new ReturnPolicyService("2026-01", "7", "dieu kien", "quy trinh"));
         customer = customerRepository.save(new Customer("Nguyen Van A", "a@example.com", "0900000000", "Hanoi"));
         product = productRepository.save(new Product("Yen mach", "SP001", "Ngu coc", "goi",

@@ -10,11 +10,13 @@ import com.evomap.dryfood.model.OrderStatusHistory;
 import com.evomap.dryfood.model.OrderItem;
 import com.evomap.dryfood.model.Product;
 import com.evomap.dryfood.model.Voucher;
+import com.evomap.dryfood.model.VoucherUsage;
 import com.evomap.dryfood.repository.CustomerRepository;
 import com.evomap.dryfood.repository.OrderRepository;
 import com.evomap.dryfood.repository.OrderStatusHistoryRepository;
 import com.evomap.dryfood.repository.ProductRepository;
 import com.evomap.dryfood.repository.VoucherRepository;
+import com.evomap.dryfood.repository.VoucherUsageRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,8 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final OrderStatusHistoryRepository historyRepository;
     private final VoucherRepository voucherRepository;
+    private final VoucherUsageRepository voucherUsageRepository;
+    private final VoucherSuggestionService voucherSuggestionService;
     private final ReturnPolicyService returnPolicyService;
 
     public OrderService(OrderRepository orderRepository,
@@ -37,12 +41,16 @@ public class OrderService {
                         ProductRepository productRepository,
                         OrderStatusHistoryRepository historyRepository,
                         VoucherRepository voucherRepository,
+                        VoucherUsageRepository voucherUsageRepository,
+                        VoucherSuggestionService voucherSuggestionService,
                         ReturnPolicyService returnPolicyService) {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
         this.historyRepository = historyRepository;
         this.voucherRepository = voucherRepository;
+        this.voucherUsageRepository = voucherUsageRepository;
+        this.voucherSuggestionService = voucherSuggestionService;
         this.returnPolicyService = returnPolicyService;
     }
 
@@ -188,23 +196,44 @@ public class OrderService {
             order.addItem(new OrderItem(product, qty));
         }
 
-        // Ap dung voucher: tinh giam gia tren tong truoc khi luu
+        // Ap dung voucher: tinh giam gia tren tong truoc khi luu.
+        // Dung lai dung duong kiem tra cua VoucherSuggestionService de man hinh
+        // goi y va luc tao don khong the noi khac nhau. So tien giam luon do
+        // server tinh tu du lieu trong DB, khong dung so client gui len.
         String voucherCode = request.voucherCode();
         double discount = 0;
+        Voucher appliedVoucher = null;
         if (voucherCode != null && !voucherCode.isBlank()) {
-            Optional<Voucher> voucher = voucherRepository.findByCodeIgnoreCase(voucherCode.trim());
-            if (voucher.isPresent() && voucher.get().isValid()) {
-                discount = voucher.get().discountFor(order.getTotalAmount());
-                order.setVoucherCode(voucher.get().getCode());
-                order.setDiscountAmount(discount);
-                voucher.get().setUsedCount(voucher.get().getUsedCount() + 1);
-                voucherRepository.save(voucher.get());
+            Optional<Voucher> found = voucherRepository.findByCodeIgnoreCase(voucherCode.trim());
+            if (found.isPresent()) {
+                Voucher voucher = found.get();
+                String reason = voucherSuggestionService.reasonNotUsable(
+                        voucher, request.customerId(), order.getTotalAmount(), paymentMethod);
+                if (reason == null) {
+                    // Giu luot nguyen tu: het luot thi claimOneUsage tra 0 va ma
+                    // khong duoc ap dung, thay vi ghi de usedCount lam vuot luot.
+                    if (voucherRepository.claimOneUsage(voucher.getId()) == 1) {
+                        discount = voucher.discountFor(order.getTotalAmount());
+                        order.setVoucherCode(voucher.getCode());
+                        order.setDiscountAmount(discount);
+                        appliedVoucher = voucher;
+                    }
+                }
             }
         }
         order.setTotalAmount(order.getTotalAmount() - discount);
         if (order.getTotalAmount() < 0) order.setTotalAmount(0.0);
 
         Order saved = orderRepository.save(order);
+
+        // Ghi nhan luot dung voucher: phai sau khi don co id, vi cot order_id
+        // khong cho phep null. Dong nay la co so de gioi han "moi nguoi N lan"
+        // va de hoan luot khi huy don.
+        if (appliedVoucher != null) {
+            voucherUsageRepository.save(new VoucherUsage(
+                    appliedVoucher.getId(), request.customerId(), saved.getId(),
+                    appliedVoucher.getCode(), discount));
+        }
 
         // Ghi moc trang thai ban dau
         addHistory(saved, Status.PENDING, "Đơn hàng được tạo", OrderStatusHistory.Actor.SYSTEM,

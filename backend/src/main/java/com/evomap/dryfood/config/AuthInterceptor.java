@@ -63,6 +63,23 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // Cong khai co token tuy chon: goi y ma giam gia va kiem tra ma nhap tay.
+        // Khach chua dang nhap van phai thay duoc ma chung, con co token thi he
+        // thong moi biet hang tai khoan de goi y ma danh rieng.
+        boolean voucherOptionalAuth = (method.equals("GET") && path.equals("/api/vouchers/suggestions"))
+                || (method.equals("POST") && path.equals("/api/vouchers/validate"));
+        if (voucherOptionalAuth) {
+            String auth = request.getHeader("Authorization");
+            if (auth != null && auth.startsWith("Bearer ") && !auth.substring(7).trim().isEmpty()) {
+                try {
+                    request.setAttribute(USER_ATTR, authenticate(request));
+                } catch (UnauthorizedException ignore) {
+                    // Token het han: coi nhu khach chua dang nhap, chi thay ma chung
+                }
+            }
+            return true;
+        }
+
         // Cac API con lai can dang nhap (gom ca /api/auth/me, /api/auth/logout)
         User user = authenticate(request);
 

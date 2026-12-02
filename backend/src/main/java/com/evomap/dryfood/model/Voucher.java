@@ -20,6 +20,20 @@ public class Voucher {
         AMOUNT        // giam tru truc tiep (so tien)
     }
 
+    /**
+     * Doi tuong khach duoc dung voucher.
+     *
+     * <p>{@code ALL} - moi nguoi, ke ca khach chua dang nhap.
+     * {@code VIP} bao gom moi quyen loi cua {@code RETURNING}: khi xet dieu kien,
+     * mot khach VIP duoc coi la thoa ca hai muc (xem VoucherSuggestionService).
+     */
+    public enum Audience {
+        ALL,        // khuyen mai chung
+        NEW,        // khach moi: chua co don hoan tat nao
+        RETURNING,  // khach cu: tu 1 don hoan tat tro len
+        VIP         // khach chi tieu/don hang dat nguong cau hinh
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -65,18 +79,42 @@ public class Voucher {
     @Column(length = 255)
     private String description;
 
+    /** Ten hien thi cho khach (khac `code`). Null = dung `code`. */
+    @Column(length = 120)
+    private String name;
+
+    /** Doi tuong duoc dung. Mac dinh ALL de voucher cu khong bi thu hep. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Audience audience = Audience.ALL;
+
+    /** So lan toi da moi nguoi duoc dung (null = khong gioi han). */
+    private Integer usageLimitPerUser;
+
+    /** Chi ap dung cho mot phuong thuc thanh toan (null = moi phuong thuc). */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Order.PaymentMethod applicablePaymentMethod;
+
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public Voucher() {
     }
 
-    /** Kiem tra voucher con su dung duoc khong (thoi gian, so luong, kich hoat). */
+    /**
+     * Kiem tra voucher con su dung duoc khong (thoi gian, so luong, kich hoat).
+     *
+     * <p>{@code startDate} / {@code endDate} de trong nghia la khong gioi han
+     * thoi gian. Truoc day cho nay goi thang {@code today.isBefore(startDate)}
+     * nen ma khong dat ngay bat dau lam nem NullPointerException ngay giua luc
+     * tinh tien - da sua thanh kiem tra null.
+     */
     public boolean isValid() {
         LocalDate today = LocalDate.now();
         return Boolean.TRUE.equals(active)
-                && !today.isBefore(startDate)
-                && !today.isAfter(endDate)
+                && (startDate == null || !today.isBefore(startDate))
+                && (endDate == null || !today.isAfter(endDate))
                 && (quantity == null || usedCount < quantity);
     }
 
@@ -198,6 +236,38 @@ public class Voucher {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public Audience getAudience() {
+        return audience;
+    }
+
+    public void setAudience(Audience audience) {
+        this.audience = audience;
+    }
+
+    public Integer getUsageLimitPerUser() {
+        return usageLimitPerUser;
+    }
+
+    public void setUsageLimitPerUser(Integer usageLimitPerUser) {
+        this.usageLimitPerUser = usageLimitPerUser;
+    }
+
+    public Order.PaymentMethod getApplicablePaymentMethod() {
+        return applicablePaymentMethod;
+    }
+
+    public void setApplicablePaymentMethod(Order.PaymentMethod applicablePaymentMethod) {
+        this.applicablePaymentMethod = applicablePaymentMethod;
     }
 
     public LocalDateTime getCreatedAt() {

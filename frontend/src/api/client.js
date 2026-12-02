@@ -103,6 +103,23 @@ export const api = {
   deleteVoucher: (id) => request('/vouchers/' + id, { method: 'DELETE' }),
   previewVoucher: (code, orderTotal) => request(`/vouchers/discount?code=${encodeURIComponent(code)}&orderTotal=${orderTotal}`),
 
+  /**
+   * Goi y ma giam gia cho gio hien tai: hai nhom "Danh rieng cho ban" va
+   * "Khuyen mai chung". Cong khai - chua dang nhap van goi duoc (chi thay ma chung).
+   */
+  suggestVouchers: (orderTotal, paymentMethod) => {
+    const params = new URLSearchParams({ orderTotal: String(Math.max(0, Math.round(orderTotal || 0))) });
+    if (paymentMethod) params.set('paymentMethod', paymentMethod);
+    return request('/vouchers/suggestions?' + params.toString());
+  },
+
+  /** Kiem tra mot ma nhap tay voi gio hien tai. Tra ve so tien giam hoac ly do. */
+  validateVoucher: (code, orderTotal, paymentMethod) =>
+    request('/vouchers/validate', {
+      method: 'POST',
+      body: JSON.stringify({ code, orderTotal, paymentMethod })
+    }),
+
   // Policies (công khai, không cần đăng nhập)
   getReturnPolicy: () => request('/policies/return'),
 
