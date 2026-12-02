@@ -3,6 +3,11 @@
 Ngày hoàn thành: xem `git log`. Nhánh `master`, **chưa push** (việc đẩy code là của
 anh/chị).
 
+> **Phạm vi:** báo cáo này nói về **đợt 1** (5 chức năng). Đợt 2 — "xác nhận đơn,
+> giao hàng mô phỏng, khoảng cách thật, QR theo đơn" — có báo cáo riêng ở
+> [`06_giao_hang_mo_phong.md`](06_giao_hang_mo_phong.md), gồm danh sách giá trị mặc
+> định và việc cần duyệt của riêng nó.
+
 ## 1. Trạng thái từng chức năng
 
 | # | Chức năng | Trạng thái | Commit |
