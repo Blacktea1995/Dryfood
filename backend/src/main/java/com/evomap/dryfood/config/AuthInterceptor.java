@@ -40,6 +40,12 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // Cong khai: health check cho Render. Khong can token va khong cham CSDL,
+        // de nen tang biet tien trinh da mo cong du CSDL dang co su co.
+        if (method.equals("GET") && path.startsWith("/api/health")) {
+            return true;
+        }
+
         // Cong khai: xem danh sach san pham, danh gia, va goi y san pham lien quan
         // (store khach hang, ke ca chua dang nhap van xem duoc)
         if (method.equals("GET") && (path.startsWith("/api/products")

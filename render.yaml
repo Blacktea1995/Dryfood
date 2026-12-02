@@ -6,4 +6,19 @@ services:
     rootDir: backend
     dockerfilePath: Dockerfile
     plan: free
-    healthCheckPath: /api/products
+    # Kiem tra song con bang endpoint khong cham CSDL. Neu dung /api/products thi
+    # mot su co ket noi MySQL lam Render bao dich vu chet, du web server van chay.
+    healthCheckPath: /api/health
+    # Cho tien trinh 30 giay de tat em khi Render redeploy (SIGTERM -> SIGKILL).
+    maxShutdownDelaySeconds: 30
+    envVars:
+      # Render tu cap bien PORT khi chay container; khong dat tay o day.
+      # Cac bien duoi day phai dien trong Dashboard (khong commit gia tri that).
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
