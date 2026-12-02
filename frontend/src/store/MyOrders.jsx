@@ -7,6 +7,7 @@ import { Icon, PageHeading, EmptyState, BtnPrimary, BtnGhost } from './Ui.jsx';
 import BankTransferModal from './BankTransferModal.jsx';
 import CancelOrderModal from './CancelOrderModal.jsx';
 import OrderTracking from './OrderTracking.jsx';
+import ShipmentInfo from './ShipmentInfo.jsx';
 
 const FILTERS = [
   { value: '', label: 'Tất cả' },
@@ -97,11 +98,25 @@ export default function MyOrders() {
    *
    * Không bật cờ loading: bản đồ đang hiện phải đứng yên, chỉ marker di chuyển.
    * Bật loading sẽ làm cả khối nhấp nháy 10 giây một lần.
+   *
+   * Đơn rời "Đang giao" là do tiến trình nền của server, không phải do khách bấm
+   * gì — nên phải tự phát hiện. Thấy trạng thái đổi thì nạp lại cả chi tiết đơn và
+   * danh sách, để nhãn trạng thái và bộ lọc không nói sai sự thật.
    */
   async function refreshTracking() {
     if (!detail) return;
     const view = await api.getOrderTracking(detail.id);
     setTracking(view);
+    if (view.status && view.status !== detail.status) {
+      setDetail((cur) => (cur && cur.id === detail.id ? { ...cur, status: view.status } : cur));
+      api.getOrder(detail.id)
+        .then((fresh) => setDetail((cur) => (cur && cur.id === fresh.id ? fresh : cur)))
+        .catch(() => { /* giữ trạng thái vừa cập nhật */ });
+      load();
+      if (view.status === 'DELIVERED') {
+        setToast('Đơn hàng đã được giao thành công.');
+      }
+    }
   }
 
   async function pickDeliveryPoint(point) {
@@ -285,6 +300,17 @@ export default function MyOrders() {
                   </div>
                 </button>
               )
+            )}
+
+            {/* Quá trình giao hàng: kho, khoảng cách, đếm ngược, mốc thời gian */}
+            {tracking?.shipment && (
+              <div className="hairline pt-3">
+                <ShipmentInfo
+                  shipment={tracking.shipment}
+                  status={tracking.status}
+                  orderedAt={detail.createdAt}
+                />
+              </div>
             )}
 
             {/* Theo dõi: dòng thời gian + bản đồ (chức năng 3) */}

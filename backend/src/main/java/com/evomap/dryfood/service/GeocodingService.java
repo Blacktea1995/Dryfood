@@ -40,12 +40,17 @@ public class GeocodingService {
 
     private static final Logger log = LoggerFactory.getLogger(GeocodingService.class);
 
-    private static final String ENDPOINT = "https://nominatim.openstreetmap.org/search";
+    /** Mac dinh cua Nominatim; ghi de duoc bang {@code tracking.geocode.base-url}. */
+    private static final String DEFAULT_ENDPOINT = "https://nominatim.openstreetmap.org/search";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /** Nominatim: toi da 1 yeu cau moi giay. De 1100ms cho an toan. */
     private static final long MIN_INTERVAL_MS = 1100L;
 
+    /** So bien the toi da cua mot dia chi, tranh giu request cua khach qua lau. */
+    private static final int MAX_VARIANTS = 3;
+
+    private final String endpoint;
     private final boolean enabled;
     private final String userAgent;
     private final String email;
@@ -55,12 +60,24 @@ public class GeocodingService {
     private final Object lock = new Object();
     private Instant lastCall = Instant.EPOCH;
 
+    /**
+     * Dung endpoint mac dinh cua Nominatim. Danh cho test va cho ma cu: khong co
+     * cau hinh nao thi khong ai can nap cau hinh.
+     */
+    public GeocodingService(boolean enabled, String userAgent, String email, int timeoutSeconds) {
+        this(enabled, userAgent, email, timeoutSeconds, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public GeocodingService(
             @Value("${tracking.geocode.enabled:true}") boolean enabled,
             @Value("${tracking.geocode.user-agent:}") String userAgent,
             @Value("${tracking.geocode.email:}") String email,
-            @Value("${tracking.geocode.timeout-seconds:5}") int timeoutSeconds) {
+            @Value("${tracking.geocode.timeout-seconds:5}") int timeoutSeconds,
+            @Value("${tracking.geocode.base-url:}") String baseUrl) {
         this.enabled = enabled;
+        this.endpoint = (baseUrl == null || baseUrl.isBlank())
+                ? DEFAULT_ENDPOINT : baseUrl.trim();
         this.userAgent = userAgent == null ? "" : userAgent.trim();
         this.email = email == null ? "" : email.trim();
         this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
@@ -92,7 +109,7 @@ public class GeocodingService {
             waitForRateLimit();
 
             String q = URLEncoder.encode(address.trim(), StandardCharsets.UTF_8);
-            String url = ENDPOINT + "?format=jsonv2&limit=1&countrycodes=vn&q=" + q
+            String url = endpoint + "?format=jsonv2&limit=1&countrycodes=vn&q=" + q
                     + (email.isBlank() ? "" : "&email=" + URLEncoder.encode(email, StandardCharsets.UTF_8));
 
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
@@ -127,6 +144,75 @@ public class GeocodingService {
             // khong hien, con don hang van phai tao duoc.
             log.warn("Khong geocode duoc dia chi '{}': {}", address, e.toString());
             return Optional.empty();
+        }
+    }
+
+    /**
+     * Geocode mot dia chi, chiu kho thu cac bien the rut gon truoc khi bo cuoc.
+     *
+     * <p>Du lieu cua Nominatim cho Viet Nam thieu rat nhieu so nha va ten phuong moi.
+     * Do dia chi day du kieu "12 Nguyen Van Bao, Phuong 4, Go Vap, Thanh pho Ho Chi
+     * Minh, Viet Nam" thi tra ve rong, nhung cung dia chi do khi bo cap phuong/quan
+     * lai ra dung toa do cua duong. Vi vay thu tu cu the dan den khaiquat, dung ket
+     * qua dau tien tim duoc.
+     *
+     * <p>Day van la du doan: khi chi con ten duong thi toa do la diem tren duong chu
+     * khong phai so nha. Nguoi goi phai noi ro do tin cay cho nguoi dung, va
+     * {@link DeliveryEstimateService} lam viec do qua {@code estimateSource}.
+     */
+    public Optional<Point> geocodeBestEffort(String address) {
+        if (!isAvailable() || address == null || address.isBlank()) {
+            return Optional.empty();
+        }
+        for (String candidate : addressVariants(address)) {
+            Optional<Point> hit = geocode(candidate);
+            if (hit.isPresent()) {
+                if (!candidate.equals(address.trim())) {
+                    log.info("Geocode dia chi day du that bai, dung bien the '{}'", candidate);
+                }
+                return hit;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Cac bien the cua mot dia chi, tu cu the den khaiquat.
+     *
+     * <p>Luon giu phan dau (so nha + ten duong) vi do moi la thu dinh vi duoc, roi
+     * bot dan cac cap hanh chinh o giua. Toi da {@value #MAX_VARIANTS} lan thu de
+     * mot dia chi xau khong giu request cua nguoi dung qua lau.
+     */
+    static java.util.List<String> addressVariants(String address) {
+        java.util.List<String> variants = new java.util.ArrayList<>(MAX_VARIANTS);
+        if (address == null || address.isBlank()) {
+            return variants;
+        }
+        // Tach theo dau phay va tu chuan hoa khoang trang: khong dung regex de khoi
+        // phai viet chuoi escape long nhau, va de doc hon.
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        for (String part : address.split(",")) {
+            String t = part.trim();
+            if (!t.isEmpty()) {
+                parts.add(t);
+            }
+        }
+        String full = String.join(", ", parts);
+        variants.add(full);
+        if (parts.size() > 3) {
+            // Giu phan dau + 2 cap cuoi (tinh/thanh pho + quoc gia).
+            addVariant(variants, parts.get(0) + ", " + parts.get(parts.size() - 2) + ", " + parts.get(parts.size() - 1));
+        }
+        if (parts.size() > 2) {
+            // Giu phan dau + cap cuoi.
+            addVariant(variants, parts.get(0) + ", " + parts.get(parts.size() - 1));
+        }
+        return variants;
+    }
+
+    private static void addVariant(java.util.List<String> variants, String candidate) {
+        if (variants.size() < MAX_VARIANTS && !variants.contains(candidate)) {
+            variants.add(candidate);
         }
     }
 

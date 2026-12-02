@@ -24,6 +24,8 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,7 +73,8 @@ class OrderStatusFlowTest {
                 new OrderCancellationService(orderRepository, historyRepository, productRepository,
                         voucherRepository, voucherUsageRepository),
                 new TrackingService(shipperLocationRepository, geocodingService, routeService,
-                        "", "", "Cua hang test", false, 0));
+                        "", "", "Cua hang test", false, 0),
+                null);
         customer = customerRepository.save(new Customer("Nguyen Van A", "a@example.com", "0900000000", "Hanoi"));
         product = productRepository.save(new Product("Yen mach", "SP001", "Ngu coc", "goi",
                 100_000.0, 10, "Mo ta", null));
@@ -161,5 +164,56 @@ class OrderStatusFlowTest {
         assertEquals(1, rows.size());
         assertEquals(Status.PENDING, rows.get(0).getStatus());
         assertEquals(OrderStatusHistory.Actor.SYSTEM, rows.get(0).getActorType());
+    }
+
+    @Test
+    @DisplayName("Doi sang Dang giao bang duong thu cong van co moc gio de tien trinh nen hoan tat")
+    void manualShippingStampsEta() {
+        Order order = newOrder();
+
+        orderService.updateStatus(order.getId(), "SHIPPING", "Giao hang",
+                OrderStatusHistory.Actor.STAFF, "NV");
+
+        Order saved = orderRepository.findById(order.getId()).orElseThrow();
+        assertEquals(Status.SHIPPING, saved.getStatus());
+        assertNotNull(saved.getShippingStartedAt(),
+                "Khong co moc bat dau giao thi khong ai biet con bao lau");
+        assertNotNull(saved.getEstimatedDeliveryMinutes());
+        assertNotNull(saved.getEstimatedDeliveryAt(),
+                "Thieu moc gio hen thi vong quet nen bo qua don nay vinh vien");
+        assertFalse(saved.getEstimatedDeliveryAt().isBefore(saved.getShippingStartedAt()));
+    }
+
+    @Test
+    @DisplayName("Moc gio da co khong bi ghi de khi doi trang thai lai")
+    void manualStatusKeepsExistingTimestamps() {
+        Order order = newOrder();
+        order.setShippingStartedAt(java.time.LocalDateTime.of(2026, 1, 2, 8, 0));
+        order.setEstimatedDeliveryMinutes(45);
+        order.setEstimatedDeliveryAt(java.time.LocalDateTime.of(2026, 1, 2, 8, 45));
+        orderRepository.save(order);
+
+        orderService.updateStatus(order.getId(), "SHIPPING", "Giao hang",
+                OrderStatusHistory.Actor.STAFF, "NV");
+
+        Order saved = orderRepository.findById(order.getId()).orElseThrow();
+        assertEquals(java.time.LocalDateTime.of(2026, 1, 2, 8, 0), saved.getShippingStartedAt());
+        assertEquals(45, saved.getEstimatedDeliveryMinutes());
+        assertEquals(java.time.LocalDateTime.of(2026, 1, 2, 8, 45), saved.getEstimatedDeliveryAt());
+    }
+
+    @Test
+    @DisplayName("Chuyen sang Da giao ghi nhan thoi diem giao thuc te")
+    void deliveredStampsDeliveredAt() {
+        Order order = newOrder();
+        orderService.updateStatus(order.getId(), "SHIPPING", "Giao hang",
+                OrderStatusHistory.Actor.STAFF, "NV");
+
+        orderService.updateStatus(order.getId(), "DELIVERED", "Da giao",
+                OrderStatusHistory.Actor.STAFF, "NV");
+
+        Order saved = orderRepository.findById(order.getId()).orElseThrow();
+        assertEquals(Status.DELIVERED, saved.getStatus());
+        assertNotNull(saved.getDeliveredAt());
     }
 }

@@ -27,6 +27,8 @@ import java.util.Optional;
 @Service
 public class OrderService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OrderService.class);
+
     private final OrderRepository orderRepository;
     private final CustomerRepository customerRepository;
     private final ProductRepository productRepository;
@@ -37,6 +39,15 @@ public class OrderService {
     private final ReturnPolicyService returnPolicyService;
     private final OrderCancellationService cancellationService;
     private final TrackingService trackingService;
+    /**
+     * Dùng để tính ETA khi đơn được đưa sang "Đang giao" bằng đường thủ công
+     * ({@code PUT /api/orders/{id}/status}). Đường chính là
+     * {@code POST /api/orders/{id}/confirm} trong {@link OrderDeliveryService}.
+     *
+     * <p>Có thể null: các bài test dựng {@code OrderService} trực tiếp không cần
+     * chức năng này. Khi null thì đường thủ công giữ nguyên hành vi cũ.
+     */
+    private final DeliveryEstimateService estimateService;
 
     public OrderService(OrderRepository orderRepository,
                         CustomerRepository customerRepository,
@@ -47,7 +58,8 @@ public class OrderService {
                         VoucherSuggestionService voucherSuggestionService,
                         ReturnPolicyService returnPolicyService,
                         OrderCancellationService cancellationService,
-                        TrackingService trackingService) {
+                        TrackingService trackingService,
+                        DeliveryEstimateService estimateService) {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
@@ -58,6 +70,7 @@ public class OrderService {
         this.returnPolicyService = returnPolicyService;
         this.cancellationService = cancellationService;
         this.trackingService = trackingService;
+        this.estimateService = estimateService;
     }
 
     public List<Order> findAll(String status) {
@@ -350,11 +363,89 @@ public class OrderService {
             return cancellationService.doCancel(order, reason, actor, actorName, false);
         }
 
+        // Đường thủ công: nhân viên vẫn có thể đổi trạng thái bằng nút cũ. Không
+        // đóng dấu mốc giờ ở đây thì đơn sang "Đang giao" mà không có
+        // estimated_delivery_at, và vòng quét nền (chỉ tìm đơn CÓ mốc giờ) sẽ bỏ
+        // qua nó vĩnh viễn — đơn nằm im ở "Đang giao" mãi mãi.
+        stampDeliveryTimes(order, newStatus);
+
         order.setStatus(newStatus);
         Order saved = orderRepository.save(order);
         addHistory(saved, newStatus, note, actor, actorName);
         return saved;
     }
+
+    /**
+     * Ghi các mốc thời gian giao hàng khi trạng thái được đổi bằng đường thủ công.
+     *
+     * <p>Chỉ điền chỗ còn trống: mốc do {@link OrderDeliveryService} đã ghi lúc xác
+     * nhận là mốc thật của chuyến đi, không được ghi đè. Nhờ vậy đơn đi qua đường
+     * chính rồi bị đổi trạng thái thủ công vẫn giữ đúng giờ bắt đầu giao ban đầu.
+     *
+     * <p>ETA tính bằng {@link DeliveryEstimateService} — cùng công thức với đường
+     * chính, nên hai đường không thể cho ra hai con số khác nhau cho cùng một đơn.
+     * Không có estimate service (bài test dựng tay) hoặc không tính được thì dùng
+     * mốc mặc định của cấu hình; đơn vẫn có giờ để vòng quét hoàn tất.
+     */
+    private void stampDeliveryTimes(Order order, Status newStatus) {
+        LocalDateTime now = LocalDateTime.now();
+
+        if (newStatus == Status.CONFIRMED || newStatus == Status.SHIPPING) {
+            if (order.getConfirmedAt() == null) {
+                order.setConfirmedAt(now);
+            }
+        }
+
+        if (newStatus == Status.SHIPPING) {
+            LocalDateTime start = order.getShippingStartedAt() != null
+                    ? order.getShippingStartedAt() : now;
+            order.setShippingStartedAt(start);
+
+            if (order.getEstimatedDeliveryAt() == null) {
+                int minutes = order.getEstimatedDeliveryMinutes() != null
+                        ? order.getEstimatedDeliveryMinutes()
+                        : resolveDeliveryMinutes(order);
+                order.setEstimatedDeliveryAt(start.plusMinutes(minutes));
+            }
+        }
+
+        if (newStatus == Status.DELIVERED && order.getDeliveredAt() == null) {
+            order.setDeliveredAt(now);
+        }
+    }
+
+    /**
+     * Số phút giao dự kiến cho đơn đi đường thủ công.
+     *
+     * <p>Ghi kèm khoảng cách và nguồn ước tính nếu tính được, để màn hình chi tiết
+     * có cùng bộ số với đơn đi đường chính. Không tính được thì dùng mốc mặc định —
+     * đơn vẫn phải có giờ hẹn, nếu không vòng quét nền bỏ qua nó.
+     */
+    private int resolveDeliveryMinutes(Order order) {
+        if (estimateService == null) {
+            order.setEstimatedDeliveryMinutes(DEFAULT_DELIVERY_MINUTES);
+            return DEFAULT_DELIVERY_MINUTES;
+        }
+        try {
+            DeliveryEstimateService.Estimate estimate = estimateService.estimate(order);
+            order.setDistanceKm(estimate.distanceKm());
+            order.setEstimatedDeliveryMinutes(estimate.minutes());
+            order.setEstimateSource(estimate.source().name());
+            order.setWarehouseAddress(estimate.warehouseAddress());
+            return estimate.minutes();
+        } catch (Exception e) {
+            // Dịch vụ dẫn đường trục trặc không được làm hỏng thao tác đổi trạng thái.
+            log.warn("[Order] Khong tinh duoc ETA cho don {}: {}",
+                    order.getOrderCode(), e.toString());
+            order.setEstimatedDeliveryMinutes(DEFAULT_DELIVERY_MINUTES);
+            return DEFAULT_DELIVERY_MINUTES;
+        }
+    }
+
+    /** Mốc mặc định, khớp {@code delivery.fallback-minutes} của cấu hình. */
+    private static final int DEFAULT_DELIVERY_MINUTES = 30;
+
+
 
     /**
      * Xoa don hang; neu don chua giao/cancellate thi hoan lai ton kho.

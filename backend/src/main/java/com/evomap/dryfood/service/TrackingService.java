@@ -43,6 +43,19 @@ public class TrackingService {
     /** Toi thieu bao nhieu giay giua hai lan cap nhat vi tri shipper. */
     private final int minIntervalSeconds;
 
+    /**
+     * Nguon toa do kho du phong, dung khi {@code shop.location.*} de trong.
+     *
+     * <p>Toa do nay khong phai doan: no la ket qua geocode dia chi kho cau hinh o
+     * {@code delivery.warehouse.address}, hoac toa do kho trong
+     * {@code delivery.warehouse.lat/lng} — cung mot nguon voi con so khoang cach,
+     * nen marker va khoang cach khong the noi hai chuyen khac nhau.
+     *
+     * <p>Null trong test va khi khong co bean: giu nguyen hanh vi cu la "chua cau
+     * hinh thi khong ve kho".
+     */
+    private final DeliveryEstimateService deliveryEstimateService;
+
     public TrackingService(
             ShipperLocationRepository shipperLocationRepository,
             GeocodingService geocodingService,
@@ -52,6 +65,21 @@ public class TrackingService {
             @Value("${shop.location.name:Cửa hàng Dryfood}") String shopName,
             @Value("${tracking.simulation.enabled:false}") boolean simulationEnabled,
             @Value("${tracking.location.min-interval-seconds:5}") int minIntervalSeconds) {
+        this(shipperLocationRepository, geocodingService, routeService, shopLat, shopLng,
+                shopName, simulationEnabled, minIntervalSeconds, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TrackingService(
+            ShipperLocationRepository shipperLocationRepository,
+            GeocodingService geocodingService,
+            RouteService routeService,
+            @Value("${shop.location.lat:}") String shopLat,
+            @Value("${shop.location.lng:}") String shopLng,
+            @Value("${shop.location.name:Cửa hàng Dryfood}") String shopName,
+            @Value("${tracking.simulation.enabled:false}") boolean simulationEnabled,
+            @Value("${tracking.location.min-interval-seconds:5}") int minIntervalSeconds,
+            DeliveryEstimateService deliveryEstimateService) {
         this.shipperLocationRepository = shipperLocationRepository;
         this.geocodingService = geocodingService;
         this.routeService = routeService;
@@ -60,6 +88,7 @@ public class TrackingService {
         this.shopName = shopName;
         this.simulationEnabled = simulationEnabled;
         this.minIntervalSeconds = Math.max(0, minIntervalSeconds);
+        this.deliveryEstimateService = deliveryEstimateService;
     }
 
     /**
@@ -89,8 +118,22 @@ public class TrackingService {
         return simulationEnabled;
     }
 
+    /**
+     * Toa do kho dang dung de ve ban do: uu tien {@code shop.location.*}, sau do
+     * den toa do kho cua phan tinh khoang cach.
+     *
+     * <p>Tra ve null khi ca hai deu khong co — nghia la chua co can cu nao de ve,
+     * va giao dien phai an marker thay vi ve mot diem tuong tuong.
+     */
+    private GeocodingService.Point shopPointOrNull() {
+        if (shopLat != null && shopLng != null) {
+            return new GeocodingService.Point(shopLat, shopLng);
+        }
+        return deliveryEstimateService == null ? null : deliveryEstimateService.warehousePointOrNull();
+    }
+
     public boolean isShopLocated() {
-        return shopLat != null && shopLng != null;
+        return shopPointOrNull() != null;
     }
 
     // ===================== Dong thoi gian =====================
@@ -383,8 +426,9 @@ public class TrackingService {
         List<String> notices = new ArrayList<>();
 
         MapPoint shopPoint = null;
-        if (isShopLocated()) {
-            shopPoint = new MapPoint("SHOP", shopName, shopLat, shopLng, "Kho / cửa hàng");
+        GeocodingService.Point base = shopPointOrNull();
+        if (base != null) {
+            shopPoint = new MapPoint("SHOP", shopName, base.lat(), base.lng(), "Kho / cửa hàng");
         } else {
             notices.add("Chưa cấu hình toạ độ kho nên bản đồ chưa hiện điểm lấy hàng.");
         }
@@ -496,7 +540,7 @@ public class TrackingService {
         if (order.hasDeliveryPoint()) {
             return;
         }
-        geocodingService.geocode(address).ifPresent(p -> {
+        geocodingService.geocodeBestEffort(address).ifPresent(p -> {
             order.setDeliveryLat(p.lat());
             order.setDeliveryLng(p.lng());
         });
@@ -562,13 +606,14 @@ public class TrackingService {
         if (order.getStatus() != Order.Status.SHIPPING) {
             throw new BadRequestException("Chỉ mô phỏng được khi đơn đang giao.");
         }
-        if (!isShopLocated() || !order.hasDeliveryPoint()) {
+        GeocodingService.Point base = shopPointOrNull();
+        if (base == null || !order.hasDeliveryPoint()) {
             throw new BadRequestException(
                     "Cần có toạ độ kho và toạ độ điểm giao mới mô phỏng được.");
         }
         double t = Math.max(0, Math.min(1, progress));
-        double lat = shopLat + (order.getDeliveryLat() - shopLat) * t;
-        double lng = shopLng + (order.getDeliveryLng() - shopLng) * t;
+        double lat = base.lat() + (order.getDeliveryLat() - base.lat()) * t;
+        double lng = base.lng() + (order.getDeliveryLng() - base.lng()) * t;
 
         ShipperLocation row = shipperLocationRepository.findByOrderId(order.getId())
                 .orElseGet(() -> new ShipperLocation(order, lat, lng));

@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Icon, BtnGhost, BtnPrimary } from './Ui.jsx';
+import { useShipmentClock, remainingLabel } from './ShipmentInfo.jsx';
 
 /**
  * Bản đồ theo dõi đơn hàng.
@@ -46,6 +47,63 @@ const ICONS = {
   DELIVERY: pinIcon('#c98a2b', 'G'),
   SHIPPER: pinIcon('#b3261e', 'S')
 };
+
+/**
+ * Icon xe tải cho chuyến đang chạy.
+ *
+ * Khác pin tròn: đây là phương tiện đang di chuyển, không phải một địa điểm cố
+ * định. Hình tròn có viền trắng giúp nó nổi trên nền bản đồ ở mọi mức zoom.
+ */
+const TRUCK_ICON = L.divIcon({
+  className: 'df-map-truck',
+  html: `
+    <div style="
+      width:34px;height:34px;border-radius:50%;
+      background:#245647;border:2px solid #fff;
+      box-shadow:0 3px 10px rgba(24,35,31,.4);
+      display:flex;align-items:center;justify-content:center;">
+      <svg width="18" height="18" viewBox="0 0 256 256" fill="#F7F4EC" aria-hidden="true">
+        <path d="M255.4 117.3 236 80a16 16 0 0 0-14.3-8.8h-45.9V48a16 16 0 0 0-16-16H32a16 16 0 0 0-16 16v128a16 16 0 0 0 16 16h12.3a40 40 0 0 0 74.1 0h58.3a40 40 0 0 0 76.6-2.4l.3-1a39 39 0 0 0 .4-26.3l-1-3ZM80 192a24 24 0 1 1 24-24 24 24 0 0 1-24 24Zm95.9-104H192v64h-52v-64h35.9ZM200 192a24 24 0 1 1 24-24 24 24 0 0 1-24 24Z"/>
+      </svg>
+    </div>`,
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
+  popupAnchor: [0, -18]
+});
+
+/**
+ * Điểm nằm trên tuyến tại một phần `t` của tổng chiều dài (0 = kho, 1 = điểm giao).
+ *
+ * <p>Tính theo chiều dài từng đoạn chứ không phải theo số điểm: tuyến OSRM có đoạn
+ * dài đoạn ngắn, chia đều theo số điểm thì xe chạy giật và tới sai chỗ.
+ *
+ * @returns {[number, number] | null} null khi không đủ dữ liệu để nội suy
+ */
+function pointAlong(points, t) {
+  if (!Array.isArray(points) || points.length < 2) return null;
+  const frac = Math.min(1, Math.max(0, t));
+
+  const segLen = [];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    segLen.push(d);
+    total += d;
+  }
+  if (total === 0) return points[0];
+
+  let target = frac * total;
+  for (let i = 0; i < segLen.length; i++) {
+    if (target <= segLen[i] || i === segLen.length - 1) {
+      const r = segLen[i] === 0 ? 0 : Math.min(1, target / segLen[i]);
+      const [aLat, aLng] = points[i];
+      const [bLat, bLng] = points[i + 1];
+      return [aLat + (bLat - aLat) * r, aLng + (bLng - aLng) * r];
+    }
+    target -= segLen[i];
+  }
+  return points[points.length - 1];
+}
 
 /** Vừa khung bản đồ theo các điểm đang có, và đo lại kích thước sau khi modal mở. */
 function FitBounds({ points }) {
@@ -100,6 +158,24 @@ export default function TrackingMap({ tracking, onPickDeliveryPoint, lastUpdated
   );
 
   const bounds = useMemo(() => markers.map((p) => [p.lat, p.lng]), [markers]);
+
+  // Đồng hồ chạy theo hai mốc server đã lưu, nên xe vẫn nhích giữa hai lần hỏi lại.
+  const shipment = tracking?.shipment || null;
+  const { progress, remainingSeconds } = useShipmentClock(shipment, tracking?.status);
+
+  /**
+   * Vị trí xe trên tuyến.
+   *
+   * <p>Thứ tự ưu tiên có lý do: vị trí shipper thật (nếu có ai gửi) luôn đúng hơn
+   * một điểm nội suy. Chỉ khi không có shipper thật mới suy ra từ tiến độ thời gian,
+   * và chỉ khi có tuyến để chạy dọc. Thiếu bất kỳ điều kiện nào thì không vẽ xe.
+   */
+  const truck = useMemo(() => {
+    if (tracking?.status !== 'SHIPPING') return null;
+    if (shipper?.lat != null && shipper?.lng != null) return [shipper.lat, shipper.lng];
+    if (progress == null) return null;
+    return pointAlong(route?.points, progress);
+  }, [tracking?.status, shipper, progress, route]);
 
   /** Nhận toạ độ khi khách bấm trên bản đồ để ghim điểm giao. */
   function MapClickHandler() {
@@ -192,6 +268,29 @@ export default function TrackingMap({ tracking, onPickDeliveryPoint, lastUpdated
           {picked && (
             <Marker position={[picked.lat, picked.lng]} icon={pinIcon('#3f826c', '+')}>
               <Popup>Điểm bạn vừa chọn</Popup>
+            </Marker>
+          )}
+
+          {/* Xe đang chạy: chỉ hiện khi đơn thật sự đang giao và có tuyến để chạy dọc.
+              Không có tuyến thì không bịa ra một vị trí xe — khách sẽ tưởng hàng đang
+              ở chỗ đó. */}
+          {truck && (
+            <Marker position={truck} icon={TRUCK_ICON} zIndexOffset={600}>
+              <Popup>
+                <div className="text-sm">
+                  <div className="font-semibold">Xe đang giao hàng</div>
+                  <div className="text-xs text-neutral-600">
+                    {remainingSeconds == null
+                      ? 'Chưa xác định thời gian còn lại'
+                      : remainingSeconds <= 0
+                        ? 'Sắp tới nơi'
+                        : `Còn khoảng ${remainingLabel(remainingSeconds)}`}
+                  </div>
+                  <div className="text-xs text-neutral-500">
+                    Vị trí ước tính theo tiến độ chuyến đi
+                  </div>
+                </div>
+              </Popup>
             </Marker>
           )}
         </MapContainer>

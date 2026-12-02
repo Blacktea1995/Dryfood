@@ -415,7 +415,8 @@ class PaymentAndCancelFlowTest {
                 new TrackingService(shipperLocationRepository,
                         new GeocodingService(false, "", "", 1),
                         new RouteService(false, "", 1, 0),
-                        "", "", "Cua hang test", false, 0));
+                        "", "", "Cua hang test", false, 0),
+                null);
 
         // Yeu cau nghiep vu: "don da huy khong chuyen sang trang thai giao hang duoc".
         ConflictException ex = assertThrows(ConflictException.class, () ->

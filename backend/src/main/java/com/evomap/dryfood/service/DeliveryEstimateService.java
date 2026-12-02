@@ -6,6 +6,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
@@ -86,6 +88,12 @@ public class DeliveryEstimateService {
     /** Toạ độ kho sau khi geocode, nhớ lại để không gọi lại dịch vụ mỗi đơn. */
     private volatile GeocodingService.Point cachedWarehouse;
 
+    /** Sau khi geocode kho that bai, cho den luc nay moi thu lai. */
+    private volatile Instant geocodeRetryAfter = Instant.EPOCH;
+
+    /** Bao lau thi thu geocode kho lai sau mot lan that bai. */
+    private static final Duration RETRY_AFTER_FAILURE = Duration.ofMinutes(10);
+
     public DeliveryEstimateService(
             GeocodingService geocodingService,
             RouteService routeService,
@@ -134,10 +142,24 @@ public class DeliveryEstimateService {
     }
 
     /**
+     * Toa do kho de ve len ban do theo doi don, hoac null neu chua xac dinh duoc.
+     *
+     * <p>Dung chung mot nguon voi phan tinh khoang cach: kho o dau thi tinh tu do va
+     * cung ve o do. Hai noi lay hai toa do khac nhau la mot loi khong the phat hien
+     * bang mat thuong.
+     */
+    public GeocodingService.Point warehousePointOrNull() {
+        return warehousePoint();
+    }
+
+    /**
      * Toạ độ kho, geocode một lần nếu cấu hình chưa có toạ độ.
      *
-     * <p>Không có toạ độ thì trả về null và <b>không</b> ghi nhớ gì: lần sau còn
-     * thử lại, phòng khi mạng đã hoạt động trở lại.
+     * <p>Thành công thì nhớ luôn. Thất bại cũng nhớ, nhưng chỉ trong
+     * {@link #RETRY_AFTER_FAILURE}: nếu không, mỗi lần khách mở trang theo dõi lại
+     * gọi 3 lần geocode, và với trần 1 yêu cầu/giây của Nominatim thì trang của họ
+     * chậm thêm vài giây chỉ vì một việc đã biết là thất bại. Hết thời gian chờ
+     * thì thử lại, phòng khi mạng đã hoạt động trở lại.
      */
     private GeocodingService.Point warehousePoint() {
         if (warehouseLat != null && warehouseLng != null) {
@@ -150,7 +172,13 @@ public class DeliveryEstimateService {
         if (warehouseAddress.isBlank()) {
             return null;
         }
-        GeocodingService.Point found = geocodingService.geocode(warehouseAddress).orElse(null);
+        if (Instant.now().isBefore(geocodeRetryAfter)) {
+            return null;
+        }
+        GeocodingService.Point found = geocodingService.geocodeBestEffort(warehouseAddress).orElse(null);
+        if (found == null) {
+            geocodeRetryAfter = Instant.now().plus(RETRY_AFTER_FAILURE);
+        }
         if (found != null) {
             cachedWarehouse = found;
             log.info("[DeliveryEstimate] Da geocode kho '{}' -> {},{}", warehouseAddress, found.lat(), found.lng());
@@ -202,7 +230,7 @@ public class DeliveryEstimateService {
         if (address == null || address.isBlank()) {
             return null;
         }
-        return geocodingService.geocode(address).orElse(null);
+        return geocodingService.geocodeBestEffort(address).orElse(null);
     }
 
     /**

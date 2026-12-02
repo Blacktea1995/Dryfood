@@ -134,6 +134,15 @@ export const api = {
     body: JSON.stringify({ reason })
   }),
 
+  /**
+   * Nhan vien xac nhan don hang.
+   *
+   * Server tu chuyen don sang "Dang giao" va hen gio tu hoan tat, nen goi diem
+   * nay xong giao dien khong duoc gui them mot lenh doi trang thai nao nua.
+   * Don da duoc xac nhan truoc do tra 409 kem trang thai hien tai.
+   */
+  confirmOrder: (id) => request('/orders/' + id + '/confirm', { method: 'POST' }),
+
   /** Khach tu huy don cua minh (chi khi don chua bat dau giao). */
   cancelOrder: (id, reason, note) => request('/orders/' + id + '/cancel', {
     method: 'POST',

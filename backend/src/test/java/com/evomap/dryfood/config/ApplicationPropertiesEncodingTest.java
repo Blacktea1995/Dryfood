@@ -53,4 +53,48 @@ class ApplicationPropertiesEncodingTest {
                 "Liên hệ hotline để thông báo, cửa hàng xác nhận điều kiện, gửi hàng về để kiểm tra, đổi sản phẩm hoặc hoàn tiền.",
                 process);
     }
+
+    /**
+     * Địa chỉ kho là chữ Việt có dấu và được ghi thẳng vào đơn hàng, rồi hiện ra
+     * cho cả khách lẫn nhân viên. Viết sai mã hoá ở đây thì địa chỉ kho trong mọi
+     * đơn mới đều thành "Nguyá»…n VÄƒn Báº£o" — đúng loại lỗi đã xảy ra một lần khi
+     * địa chỉ được dán thẳng vào file.
+     */
+    @Test
+    @DisplayName("Dia chi kho va ten cua hang trong application.properties khong bi loi bang ma")
+    void deliveryAddressIsReadable() throws Exception {
+        PropertiesPropertySourceLoader loader = new PropertiesPropertySourceLoader();
+        List<PropertySource<?>> sources = loader.load("application",
+                new ClassPathResource("application.properties"));
+
+        String warehouse = null;
+        String shopName = null;
+        for (PropertySource<?> source : sources) {
+            Object w = source.getProperty("delivery.warehouse.address");
+            Object n = source.getProperty("shop.location.name");
+            if (w != null) {
+                warehouse = w.toString();
+            }
+            if (n != null) {
+                shopName = n.toString();
+            }
+        }
+
+        assertNotNull(warehouse, "Phai doc duoc delivery.warehouse.address");
+        // Gia tri mac dinh nam sau dau ':' cua placeholder ${ENV:default}.
+        String value = warehouse.contains(":") ? warehouse.substring(warehouse.indexOf(':') + 1) : warehouse;
+        if (value.endsWith("}")) {
+            value = value.substring(0, value.length() - 1);
+        }
+        assertEquals("12 Nguyễn Văn Bảo, Phường 4, Gò Vấp, Thành phố Hồ Chí Minh, Việt Nam",
+                value.trim(),
+                "Dia chi kho bi loi bang ma - dia chi trong don hang se sai");
+
+        assertNotNull(shopName);
+        String shopValue = shopName.contains(":") ? shopName.substring(shopName.indexOf(':') + 1) : shopName;
+        if (shopValue.endsWith("}")) {
+            shopValue = shopValue.substring(0, shopValue.length() - 1);
+        }
+        assertEquals("Cửa hàng Dryfood", shopValue.trim());
+    }
 }

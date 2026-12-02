@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import { Icon } from '../store/Ui.jsx';
 import Modal from '../components/Modal.jsx';
 import StatusBadge, { LABELS, STYLES } from '../components/StatusBadge.jsx';
 import { fmtVND, fmtDateTime } from '../utils/format.js';
+import ShipmentInfo from '../store/ShipmentInfo.jsx';
 
 const STATUS_ORDER = ['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED'];
 
@@ -185,6 +186,12 @@ export default function Orders() {
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
 
+  // Quá trình giao hàng của đơn đang mở (khoảng cách, ETA, mốc thời gian)
+  const [shipment, setShipment] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmingId, setConfirmingId] = useState(null);
+  const detailIdRef = useRef(null);
+
   useEffect(() => {
     setPage(0);
   }, [statusFilter, paymentFilter]);
@@ -192,6 +199,41 @@ export default function Orders() {
   useEffect(() => {
     loadAll();
   }, [statusFilter, page, paymentFilter]);
+
+  /**
+   * Đồng bộ trạng thái đơn đang mở khi đơn đang giao.
+   *
+   * <p>Đơn rời "Đang giao" không phải do ai bấm trên màn hình này, mà do tiến trình
+   * nền của server chuyển sang "Đã giao" khi tới giờ hẹn. Không hỏi lại thì nhân
+   * viên nhìn một đơn "Đang giao" đã giao xong từ lâu.
+   *
+   * <p>Ba điều kiện như trang khách: đơn đang giao, tab đang được nhìn thấy, và
+   * không có yêu cầu nào đang bay. Thiếu điều kiện thứ ba thì mạng chậm sẽ tạo ra
+   * hàng đợi request chồng lên nhau.
+   */
+  useEffect(() => {
+    if (!detail || detail.status !== 'SHIPPING') return undefined;
+    let inFlight = false;
+    const id = setInterval(async () => {
+      if (document.visibilityState !== 'visible' || inFlight) return;
+      inFlight = true;
+      try {
+        const view = await api.getOrderTracking(detail.id);
+        setShipment(view.shipment || null);
+        if (view.status && view.status !== detail.status) {
+          const fresh = await api.getOrder(detail.id);
+          setDetail(fresh);
+          setTimeline(await api.getOrderTimeline(detail.id).catch(() => []));
+          loadAll();
+        }
+      } catch {
+        /* lỗi mạng tạm thời: giữ dữ liệu đang hiện, lần sau thử lại */
+      } finally {
+        inFlight = false;
+      }
+    }, 15_000);
+    return () => clearInterval(id);
+  }, [detail?.id, detail?.status]);
 
   async function loadAll() {
     try {
@@ -284,14 +326,107 @@ export default function Orders() {
     }
   }
 
+  /**
+   * Nạp dữ liệu theo dõi của đơn đang mở.
+   *
+   * <p>Tách khỏi `openDetail` và không chặn hiển thị: chi tiết đơn phải hiện ngay,
+   * còn khoảng cách/ETA có thể phải chờ dịch vụ dẫn đường bên ngoài.
+   *
+   * <p>Dùng endpoint tracking chứ không đọc các cột mới trên đơn: khoảng cách và
+   * ETA ở đó là bản server đã diễn giải (nhãn nguồn, số giây còn lại, tiến độ), nên
+   * giao diện không phải tự đoán lại ý nghĩa của từng cột.
+   */
+  async function loadShipment(id) {
+    setShipment(null);
+    if (id == null) return;
+    try {
+      const view = await api.getOrderTracking(id);
+      // Đơn đã đóng modal trong lúc chờ: bỏ kết quả, đừng ghi đè đơn khác.
+      if (detailIdRef.current !== id) return;
+      setShipment(view.shipment || null);
+    } catch {
+      /* không có dữ liệu giao hàng thì khối này tự ẩn, không làm hỏng chi tiết đơn */
+    }
+  }
+
   async function openDetail(order) {
     try {
+      detailIdRef.current = order.id;
       const data = await api.getOrder(order.id);
       const tl = await api.getOrderTimeline(order.id).catch(() => []);
       setDetail(data);
       setTimeline(tl);
+      loadShipment(order.id);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  function closeDetail() {
+    detailIdRef.current = null;
+    setDetail(null);
+    setTimeline([]);
+    setShipment(null);
+  }
+
+  /**
+   * Nhân viên xác nhận đơn.
+   *
+   * <p>Chỉ gửi đúng một yêu cầu. Server tự chuyển đơn sang "Đang giao" và hẹn giờ
+   * tự hoàn tất trong cùng một giao dịch, nên gọi thêm một lệnh đổi trạng thái nữa
+   * là sai — nó sẽ ghi đè mốc giờ mà server vừa tính.
+   *
+   * <p>Đơn đã được xác nhận trước đó (kể cả bởi máy khác) trả 409: nạp lại dữ liệu
+   * thật thay vì hiện trạng thái cũ đã lỗi thời.
+   */
+  async function handleConfirm() {
+    if (!detail || confirming) return;
+    setConfirming(true);
+    try {
+      setError('');
+      const updated = await api.confirmOrder(detail.id);
+      setDetail(updated);
+      const tl = await api.getOrderTimeline(detail.id).catch(() => []);
+      setTimeline(tl);
+      loadShipment(detail.id);
+      loadAll();
+    } catch (err) {
+      setError(err.message);
+      // Trạng thái trên màn hình đã cũ: đọc lại đơn để nhân viên thấy đúng sự thật.
+      if (detail) {
+        try {
+          setDetail(await api.getOrder(detail.id));
+          setTimeline(await api.getOrderTimeline(detail.id).catch(() => []));
+          loadShipment(detail.id);
+        } catch {
+          /* giữ nguyên dữ liệu đang hiện */
+        }
+      }
+      loadAll();
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  /**
+   * Xác nhận nhanh từ danh sách, không cần mở chi tiết.
+   *
+   * <p>Cùng một đường với nút trong chi tiết (`api.confirmOrder`) để chỉ có một
+   * luồng xác nhận. Đơn đã được xác nhận ở nơi khác thì server trả 409 và danh sách
+   * được nạp lại, nên nút biến mất thay vì bấm lại lần nữa.
+   */
+  async function confirmFromList(order) {
+    if (confirmingId != null) return;
+    setConfirmingId(order.id);
+    try {
+      setError('');
+      await api.confirmOrder(order.id);
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+      loadAll();
+    } finally {
+      setConfirmingId(null);
     }
   }
 
@@ -300,6 +435,8 @@ export default function Orders() {
     try {
       const updated = await api.updateOrderStatus(detail.id, newStatus);
       setDetail(updated);
+      setTimeline(await api.getOrderTimeline(detail.id).catch(() => []));
+      loadShipment(detail.id);
       loadAll();
     } catch (err) {
       setError(err.message);
@@ -438,6 +575,15 @@ export default function Orders() {
                     <td className="px-4 py-3 text-ink-soft text-xs">{fmtDateTime(o.createdAt)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-2">
+                        {o.status === 'PENDING' && (
+                          <button
+                            onClick={() => confirmFromList(o)}
+                            disabled={confirmingId === o.id}
+                            className="px-3 py-1.5 rounded-control text-xs font-bold bg-forest-800 hover:bg-forest-950 disabled:opacity-60 disabled:cursor-wait text-bone-50"
+                          >
+                            {confirmingId === o.id ? 'Đang xác nhận…' : 'Xác nhận'}
+                          </button>
+                        )}
                         <button
                           onClick={() => openDetail(o)}
                           className="px-3 py-1.5 rounded-control text-xs font-semibold bg-bone-100 hover:bg-bone-200 text-ink"
@@ -590,7 +736,7 @@ export default function Orders() {
       </Modal>
 
       {/* Detail modal */}
-      <Modal open={detail !== null} onClose={() => setDetail(null)} title={`Đơn hàng ${detail?.orderCode || ''}`} width="max-w-xl">
+      <Modal open={detail !== null} onClose={closeDetail} title={`Đơn hàng ${detail?.orderCode || ''}`} width="max-w-xl">
         {detail && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -602,6 +748,34 @@ export default function Orders() {
               </div>
               <StatusBadge status={detail.status} />
             </div>
+
+            {/* Nút xác nhận: chỉ có ở đơn đang chờ, và chỉ nhân viên bấm được.
+                Bấm một lần là đơn sang "Đang giao" — server tự làm phần còn lại. */}
+            {detail.status === 'PENDING' && (
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={confirming}
+                className="w-full rounded-card bg-forest-800 hover:bg-forest-950 disabled:opacity-60 disabled:cursor-wait text-bone-50 px-4 py-3 font-bold text-sm shadow-sm transition-colors inline-flex items-center justify-center gap-2"
+              >
+                {confirming ? (
+                  <>
+                    <Icon name="ArrowClockwise" size={18} className="animate-spin" />
+                    Đang xác nhận…
+                  </>
+                ) : (
+                  <>
+                    <Icon name="CheckCircle" size={18} weight="bold" />
+                    XÁC NHẬN ĐƠN HÀNG
+                  </>
+                )}
+              </button>
+            )}
+            {detail.status === 'PENDING' && (
+              <p className="text-[11px] text-ink-faint text-center -mt-2">
+                Xác nhận xong đơn tự chuyển sang “Đang giao” và tự hoàn tất khi tới giờ hẹn.
+              </p>
+            )}
 
             <div className="hairline pt-3">
               <table className="w-full text-sm">
@@ -682,6 +856,18 @@ export default function Orders() {
               />
             )}
 
+            {/* Quá trình giao hàng: kho, khoảng cách, ETA, mốc thời gian */}
+            {shipment && (
+              <div className="hairline pt-3">
+                <p className="text-sm font-semibold text-ink mb-2">Quá trình giao hàng</p>
+                <ShipmentInfo
+                  shipment={shipment}
+                  status={detail.status}
+                  orderedAt={detail.createdAt}
+                />
+              </div>
+            )}
+
             {/* Timeline */}
             <div className="hairline pt-3">
               <p className="text-sm font-semibold text-ink mb-2">Tiến trình đơn hàng</p>
@@ -689,16 +875,25 @@ export default function Orders() {
                 <p className="text-xs text-ink-faint">Chưa có dữ liệu tiến trình</p>
               ) : (
                 <div className="space-y-2">
-                  {timeline.map((t, i) => (
-                    <div key={i} className="flex items-start gap-3">
-                      <span className="w-2 h-2 mt-1.5 rounded-full bg-forest-800 shrink-0" />
-                      <div className="flex-1">
-                        <div className="text-sm font-semibold text-ink">{LABELS[t.status] || t.status}</div>
-                        {t.note && <div className="text-xs text-ink-faint">{t.note}</div>}
-                        <div className="text-xs text-ink-faint">{fmtDateTime(t.createdAt)}</div>
+                  {timeline.map((t, i) => {
+                    const oldLabel = LABELS[t.oldStatus] || t.oldStatus;
+                    const newLabel = LABELS[t.newStatus || t.status] || t.newStatus || t.status;
+                    return (
+                      <div key={i} className="flex items-start gap-3">
+                        <span className="w-2 h-2 mt-1.5 rounded-full bg-forest-800 shrink-0" />
+                        <div className="flex-1">
+                          <div className="text-sm font-semibold text-ink">
+                            {oldLabel ? `${oldLabel} → ${newLabel}` : newLabel}
+                          </div>
+                          {t.note && <div className="text-xs text-ink-faint">{t.note}</div>}
+                          <div className="text-xs text-ink-faint">
+                            {fmtDateTime(t.changedAt || t.createdAt)}
+                            {t.changedBy || t.actorName ? ` · ${t.changedBy || t.actorName}` : ''}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
