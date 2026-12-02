@@ -50,6 +50,12 @@ public class TrackingController {
     public TrackingService.TrackingView tracking(@PathVariable Long id,
                                                 @RequestAttribute("user") User user) {
         Order order = loadForUser(id, user);
+        // Don cu (tao truoc khi bat geocode, hoac luc mang hong) nam lai vinh vien o
+        // trang thai "chua xac dinh khoang cach". Khong ai bam nut gi de sua, nen
+        // phai tu va ngay tai day truoc khi dung du lieu tra ve.
+        if (trackingService.refreshDeliveryEstimate(order)) {
+            order = orderService.save(order);
+        }
         List<OrderStatusHistory> history = orderService.timeline(id);
         return trackingService.build(order, history);
     }

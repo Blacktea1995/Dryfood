@@ -153,6 +153,39 @@ public class DeliveryEstimateService {
     }
 
     /**
+     * Geocode san toa do kho, goi mot lan luc ung dung khoi dong.
+     *
+     * <p>Vi sao can: lan geocode dau tien chay tren luong cua mot yeu cau HTTP that
+     * va co the mat 30-50 giay voi mang cham. Neu de no roi vao luot xem dau tien
+     * cua khach thi khach phai cho, va neu timeout thi don roi ve FALLBACK ngay
+     * truoc mat ho. Ham nong truoc dua viec do ra khoi duong nguoi dung.
+     *
+     * <p>Chay nen, khong chan khoi dong, va moi loi deu bi nuot: mang hong luc bat
+     * may khong duoc lam ung dung khong len.
+     */
+    public void warmUpWarehouse() {
+        if (warehouseLat != null && warehouseLng != null) {
+            return;
+        }
+        Thread t = new Thread(() -> {
+            try {
+                GeocodingService.Point p = warehousePoint();
+                if (p != null) {
+                    log.info("[DeliveryEstimate] Toa do kho san sang: {},{}", p.lat(), p.lng());
+                } else {
+                    log.warn("[DeliveryEstimate] Chua geocode duoc toa do kho '{}'; "
+                            + "ban do se thieu diem lay hang cho toi khi cau hinh "
+                            + "delivery.warehouse.lat/lng hoac mang hoat dong tro lai", warehouseAddress);
+                }
+            } catch (Exception e) {
+                log.warn("[DeliveryEstimate] Ham nong toa do kho that bai: {}", e.toString());
+            }
+        }, "warehouse-geocode-warmup");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
      * Toạ độ kho, geocode một lần nếu cấu hình chưa có toạ độ.
      *
      * <p>Thành công thì nhớ luôn. Thất bại cũng nhớ, nhưng chỉ trong

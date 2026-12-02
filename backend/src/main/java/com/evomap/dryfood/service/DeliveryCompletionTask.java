@@ -38,11 +38,14 @@ public class DeliveryCompletionTask {
     private static final Logger log = LoggerFactory.getLogger(DeliveryCompletionTask.class);
 
     private final OrderDeliveryService deliveryService;
+    private final DeliveryEstimateService estimateService;
     private final boolean enabled;
 
     public DeliveryCompletionTask(OrderDeliveryService deliveryService,
+                                  DeliveryEstimateService estimateService,
                                   @Value("${delivery.scheduler.enabled:true}") boolean enabled) {
         this.deliveryService = deliveryService;
+        this.estimateService = estimateService;
         this.enabled = enabled;
     }
 
@@ -83,6 +86,14 @@ public class DeliveryCompletionTask {
             }
         } catch (Exception e) {
             log.error("[Delivery] Khong va duoc moc gio giao cho don cu: {}", e.toString(), e);
+        }
+        // Geocode san toa do kho trong nang. Lam o day, khong phai trong luot xem
+        // dau tien cua khach: Nominatim co the mat vai chuc giay, va neu de no roi
+        // vao duong nguoi dung thi ban do trong tron luc cho.
+        try {
+            estimateService.warmUpWarehouse();
+        } catch (Exception e) {
+            log.warn("[Delivery] Khong ham nong duoc toa do kho: {}", e.toString());
         }
         completeDueDeliveries();
     }

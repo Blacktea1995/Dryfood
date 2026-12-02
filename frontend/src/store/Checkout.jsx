@@ -148,6 +148,9 @@ export default function Checkout() {
         note: note || null,
         paymentMethod,
         items: items.map(i => ({ productId: i.productId, quantity: i.quantity })),
+        // Dia chi khach vua nhap trong form. Phai gui len, neu khong server lui ve
+        // dia chi trong ho so va don bi giao sai noi.
+        deliveryAddress: address?.trim() || null,
         // Cờ đồng ý chính sách đổi trả. Server từ chối (400) nếu thiếu.
         returnPolicyAccepted: true
       };

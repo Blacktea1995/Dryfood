@@ -73,7 +73,7 @@ public class GeocodingService {
             @Value("${tracking.geocode.enabled:true}") boolean enabled,
             @Value("${tracking.geocode.user-agent:}") String userAgent,
             @Value("${tracking.geocode.email:}") String email,
-            @Value("${tracking.geocode.timeout-seconds:5}") int timeoutSeconds,
+            @Value("${tracking.geocode.timeout-seconds:20}") int timeoutSeconds,
             @Value("${tracking.geocode.base-url:}") String baseUrl) {
         this.enabled = enabled;
         this.endpoint = (baseUrl == null || baseUrl.isBlank())

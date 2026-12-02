@@ -25,18 +25,36 @@ public record OrderRequest(
         List<ItemRequest> items,
         Order.PaymentMethod paymentMethod,
         String voucherCode,
+        /**
+         * Dia chi giao hang khach nhap o buoc thanh toan.
+         *
+         * <p>Truoc day truong nay khong ton tai nen dia chi khach vua nhap bi bo qua
+         * va don luon lay dia chi trong ho so - khach doi dia chi nhan hang van bi
+         * giao ve dia chi cu, va ban do tinh duong toi mot noi khac.
+         *
+         * <p>Null hoac rong thi lui ve dia chi ho so, giu nguyen hanh vi cu cho
+         * client chua gui truong nay.
+         */
+        String deliveryAddress,
         /** Khach da tick dong y chinh sach doi tra. Null voi don do nhan vien tao. */
         Boolean returnPolicyAccepted,
         /** Phien ban chinh sach khach da xem; server tu dien tu cau hinh, khong tin client. */
         String returnPolicyVersion
 ) {
     public OrderRequest(Long customerId, String note, List<ItemRequest> items) {
-        this(customerId, note, items, Order.PaymentMethod.COD, null, null, null);
+        this(customerId, note, items, Order.PaymentMethod.COD, null, null, null, null);
     }
 
     public OrderRequest(Long customerId, String note, List<ItemRequest> items,
                         Order.PaymentMethod paymentMethod, String voucherCode) {
-        this(customerId, note, items, paymentMethod, voucherCode, null, null);
+        this(customerId, note, items, paymentMethod, voucherCode, null, null, null);
+    }
+
+    public OrderRequest(Long customerId, String note, List<ItemRequest> items,
+                        Order.PaymentMethod paymentMethod, String voucherCode,
+                        Boolean returnPolicyAccepted, String returnPolicyVersion) {
+        this(customerId, note, items, paymentMethod, voucherCode, null,
+                returnPolicyAccepted, returnPolicyVersion);
     }
 
     public record ItemRequest(

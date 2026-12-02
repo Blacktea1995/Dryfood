@@ -77,6 +77,7 @@ public class OrderController {
                     request.items(),
                     request.paymentMethod(),
                     request.voucherCode(),
+                    request.deliveryAddress(),
                     request.returnPolicyAccepted(),
                     request.returnPolicyVersion());
         }

@@ -277,7 +277,14 @@ public class OrderService {
         // khong duoc giu transaction mo trong luc cho mang. That bai thi bo qua —
         // don van tao binh thuong, chi khong co diem giao tren ban do.
         try {
-            String address = customer.getAddress();
+            // Dia chi khach nhap o buoc thanh toan phai duoc uu tien. Truoc day cho
+            // nay luon ghi de bang customer.getAddress() nen khach doi dia chi nhan
+            // hang van bi giao ve dia chi trong ho so, va ban do tinh duong toi mot
+            // noi khac han voi noi khach vua nhap.
+            String address = request.deliveryAddress();
+            if (address == null || address.isBlank()) {
+                address = customer.getAddress();
+            }
             if (address != null && !address.isBlank()) {
                 saved.setDeliveryAddress(address.trim());
                 trackingService.tryGeocodeDelivery(saved, address);

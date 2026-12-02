@@ -6,15 +6,20 @@ import com.evomap.dryfood.model.Order;
 import com.evomap.dryfood.model.OrderStatusHistory;
 import com.evomap.dryfood.model.ShipperLocation;
 import com.evomap.dryfood.repository.ShipperLocationRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Dung du lieu cho trang theo doi don hang: dong thoi gian + cac diem tren ban do.
@@ -55,6 +60,20 @@ public class TrackingService {
      * hinh thi khong ve kho".
      */
     private final DeliveryEstimateService deliveryEstimateService;
+
+    private static final Logger log = LoggerFactory.getLogger(TrackingService.class);
+
+    /**
+     * Chong goi lai lien tuc viec tu chua toa do cho mot don.
+     *
+     * <p>Trang theo doi tu lam moi moi 10 giay. Khong co bo dem nay thi mot don
+     * khong geocode duoc se goi Nominatim (tran 1 yeu cau/giay) moi 10 giay, mai
+     * mai, cho toi khi dich vu chan luon ca nhung don khac.
+     */
+    private final Map<Long, Instant> selfHealRetryAfter = new ConcurrentHashMap<>();
+
+    /** Bao lau thi thu tu chua lai mot don da that bai. */
+    private static final Duration SELF_HEAL_RETRY = Duration.ofMinutes(30);
 
     public TrackingService(
             ShipperLocationRepository shipperLocationRepository,
@@ -525,6 +544,113 @@ public class TrackingService {
         order.setDeliveryLng(lng);
         if (address != null && !address.isBlank()) {
             order.setDeliveryAddress(address.trim());
+        }
+    }
+
+    /**
+     * Tu va toa do va khoang cach cho don cu, chay moi lan khach mo trang theo doi.
+     *
+     * <p>Ly do phai co: don tao truoc khi bat geocode (hoac luc mang hong) nam lai
+     * vinh vien o trang thai "chua xac dinh khoang cach" — dung nhu anh chup man
+     * hinh, khoang cach trong va thoi gian la 30 phut mac dinh, du dia chi hai dau
+     * hoan toan geocode duoc. Khong ai bam nut gi de sua, nen neu khong tu va thi
+     * don do sai mai.
+     *
+     * <p>Ba rang buoc:
+     * <ul>
+     *   <li>Chi don da vao luong giao. Don con cho xac nhan thi chua co gi de noi.</li>
+     *   <li>Chi ghi khi dang thieu. Don da co so thi khong tinh lai, de con so khach
+     *       da thay khong tu nhay trong luc ho dang xem.</li>
+     *   <li>Khong bao gio day {@code estimated_delivery_at} cua don dang giao: lich
+     *       tu hoan tat dua vao dung moc do, doi no la don khong bao gio tu dong.
+     *       Chi dien khi moc dang trong.</li>
+     * </ul>
+     *
+     * <p>That bai thi nho 30 phut roi moi thu lai — neu khong, trang tu lam moi moi
+     * 10 giay se goi Nominatim lien tuc cho mot dia chi da biet la khong tim duoc.
+     *
+     * @return true neu da thay doi don va nguoi goi can luu lai
+     */
+    public boolean refreshDeliveryEstimate(Order order) {
+        if (order == null || deliveryEstimateService == null) {
+            return false;
+        }
+        Order.Status st = order.getStatus();
+        if (st != Order.Status.CONFIRMED && st != Order.Status.SHIPPING
+                && st != Order.Status.DELIVERED) {
+            return false;
+        }
+
+        // Da co ca diem giao lan mot con so khong phai mac dinh: khong co gi de va.
+        boolean needsPoint = !order.hasDeliveryPoint();
+        boolean needsNumbers = order.getDistanceKm() == null
+                || order.getEstimateSource() == null
+                || "FALLBACK".equals(order.getEstimateSource());
+        if (!needsPoint && !needsNumbers) {
+            return false;
+        }
+
+        Instant retryAfter = selfHealRetryAfter.get(order.getId());
+        if (retryAfter != null && Instant.now().isBefore(retryAfter)) {
+            return false;
+        }
+
+        boolean changed = false;
+        try {
+            if (needsPoint) {
+                // Geocode o day, truoc khi tinh, de ca ban do va con so khoang cach
+                // dung chung mot toa do va chi ton mot lan goi mang.
+                String address = order.getDeliveryAddress();
+                if (address == null || address.isBlank()) {
+                    address = order.getCustomer() == null ? null : order.getCustomer().getAddress();
+                }
+                if (address != null && !address.isBlank()) {
+                    Optional<GeocodingService.Point> found =
+                            geocodingService.geocodeBestEffort(address);
+                    if (found.isPresent()) {
+                        order.setDeliveryLat(found.get().lat());
+                        order.setDeliveryLng(found.get().lng());
+                        changed = true;
+                    }
+                }
+            }
+
+            DeliveryEstimateService.Estimate estimate = deliveryEstimateService.estimate(order);
+            if (estimate.source() == DeliveryEstimateService.Source.FALLBACK) {
+                // Khong co toa do that. Khong bia so: giu nguyen trang thai thieu du
+                // lieu, va cho 30 phut moi thu lai.
+                selfHealRetryAfter.put(order.getId(), Instant.now().plus(SELF_HEAL_RETRY));
+                if (changed) {
+                    log.info("[Tracking] Don {} da co toa do giao nhung chua tinh duoc khoang cach",
+                            order.getId());
+                }
+                return changed;
+            }
+
+            order.setDistanceKm(estimate.distanceKm());
+            order.setEstimatedDeliveryMinutes(estimate.minutes());
+            order.setEstimateSource(estimate.source().name());
+            if (order.getWarehouseAddress() == null || order.getWarehouseAddress().isBlank()) {
+                order.setWarehouseAddress(estimate.warehouseAddress());
+            }
+            // Chi dien moc gio khi dang trong. Da co thi de nguyen.
+            if (order.getEstimatedDeliveryAt() == null && st == Order.Status.SHIPPING) {
+                LocalDateTime start = order.getShippingStartedAt() != null
+                        ? order.getShippingStartedAt()
+                        : order.getConfirmedAt() != null ? order.getConfirmedAt() : LocalDateTime.now();
+                order.setShippingStartedAt(order.getShippingStartedAt() == null ? start : order.getShippingStartedAt());
+                order.setEstimatedDeliveryAt(
+                        deliveryEstimateService.estimatedArrival(start, estimate.minutes()));
+            }
+            selfHealRetryAfter.remove(order.getId());
+            log.info("[Tracking] Da tu va don {}: {} km, {} phut, nguon {}",
+                    order.getId(), estimate.distanceKm(), estimate.minutes(), estimate.source());
+            return true;
+        } catch (Exception e) {
+            // Mang hong khong duoc lam hong trang theo doi don.
+            selfHealRetryAfter.put(order.getId(), Instant.now().plus(SELF_HEAL_RETRY));
+            log.warn("[Tracking] Khong tu va duoc don {}: {}", order.getId(), e.toString());
+            return changed;
         }
     }
 
