@@ -36,6 +36,7 @@ public class OrderService {
     private final VoucherSuggestionService voucherSuggestionService;
     private final ReturnPolicyService returnPolicyService;
     private final OrderCancellationService cancellationService;
+    private final TrackingService trackingService;
 
     public OrderService(OrderRepository orderRepository,
                         CustomerRepository customerRepository,
@@ -45,7 +46,8 @@ public class OrderService {
                         VoucherUsageRepository voucherUsageRepository,
                         VoucherSuggestionService voucherSuggestionService,
                         ReturnPolicyService returnPolicyService,
-                        OrderCancellationService cancellationService) {
+                        OrderCancellationService cancellationService,
+                        TrackingService trackingService) {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
@@ -55,6 +57,7 @@ public class OrderService {
         this.voucherSuggestionService = voucherSuggestionService;
         this.returnPolicyService = returnPolicyService;
         this.cancellationService = cancellationService;
+        this.trackingService = trackingService;
     }
 
     public List<Order> findAll(String status) {
@@ -146,6 +149,17 @@ public class OrderService {
     public Order findById(Long id) {
         return orderRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Khong tim thay don hang id=" + id));
+    }
+
+    /**
+     * Luu lai don sau khi sua truc tiep tren entity.
+     *
+     * <p>Chi de cac thao tac phu (vi du luu toa do diem giao) dung chung mot cho,
+     * khong de controller tu goi repository.
+     */
+    @Transactional
+    public Order save(Order order) {
+        return orderRepository.save(order);
     }
 
     /**
@@ -244,6 +258,21 @@ public class OrderService {
         if (order.getTotalAmount() < 0) order.setTotalAmount(0.0);
 
         Order saved = orderRepository.save(order);
+
+        // Geocode dia chi giao hang de trang theo doi ve duoc ban do. Chay SAU khi
+        // don da luu: geocode la loi goi mang ra ngoai, co the cham vai giay, va
+        // khong duoc giu transaction mo trong luc cho mang. That bai thi bo qua —
+        // don van tao binh thuong, chi khong co diem giao tren ban do.
+        try {
+            String address = customer.getAddress();
+            if (address != null && !address.isBlank()) {
+                saved.setDeliveryAddress(address.trim());
+                trackingService.tryGeocodeDelivery(saved, address);
+                saved = orderRepository.save(saved);
+            }
+        } catch (Exception ignored) {
+            // Cố ý nuốt: địa chỉ không geocode được không phải lỗi của việc đặt hàng.
+        }
 
         // Ghi nhan luot dung voucher: phai sau khi don co id, vi cot order_id
         // khong cho phep null. Dong nay la co so de gioi han "moi nguoi N lan"

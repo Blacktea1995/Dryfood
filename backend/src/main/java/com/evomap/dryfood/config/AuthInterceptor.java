@@ -92,8 +92,14 @@ public class AuthInterceptor implements HandlerInterceptor {
         boolean paymentReconcile = method.equals("POST")
                 && (path.endsWith("/payment-confirm") || path.endsWith("/payment-reject"));
 
+        // Vi tri nguoi giao hang: chi nhan vien duoc ghi. Neu de mo, bat ky khach
+        // nao cung day duoc vi tri gia len ban do cua don nguoi khac.
+        boolean shipperLocationWrite = method.equals("POST")
+                && (path.endsWith("/shipper-location") || path.endsWith("/simulate-shipper"));
+
         // Admin-only areas
         boolean adminArea = paymentReconcile
+                || shipperLocationWrite
                 || path.startsWith("/api/customers")
                 || path.startsWith("/api/dashboard")
                 || path.startsWith("/api/export")

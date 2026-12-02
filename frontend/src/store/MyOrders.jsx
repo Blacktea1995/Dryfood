@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
-import StatusBadge, { LABELS } from '../components/StatusBadge.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import Modal from '../components/Modal.jsx';
 import { fmtVND, fmtDateTime } from '../utils/format.js';
 import { Icon, PageHeading, EmptyState, BtnPrimary, BtnGhost } from './Ui.jsx';
 import BankTransferModal from './BankTransferModal.jsx';
 import CancelOrderModal from './CancelOrderModal.jsx';
+import OrderTracking from './OrderTracking.jsx';
 
 const FILTERS = [
   { value: '', label: 'Tất cả' },
@@ -22,10 +23,12 @@ export default function MyOrders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
-  const [timeline, setTimeline] = useState([]);
   const [qrOpen, setQrOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [tracking, setTracking] = useState(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackingError, setTrackingError] = useState('');
 
   useEffect(() => {
     if (!toast) return;
@@ -63,11 +66,52 @@ export default function MyOrders() {
   async function openDetail(order) {
     try {
       const data = await api.getOrder(order.id);
-      const tl = await api.getOrderTimeline(order.id).catch(() => []);
       setDetail(data);
-      setTimeline(tl);
+      loadTracking(order.id);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  /**
+   * Nạp dữ liệu bản đồ theo dõi.
+   *
+   * Tách khỏi `openDetail` và không chặn hiển thị: bản đồ có thể phải chờ dịch vụ
+   * dẫn đường bên ngoài vài giây, trong khi chi tiết đơn phải hiện ngay.
+   */
+  async function loadTracking(id) {
+    setTracking(null);
+    setTrackingError('');
+    setTrackingLoading(true);
+    try {
+      setTracking(await api.getOrderTracking(id));
+    } catch (err) {
+      setTrackingError(err.message);
+    } finally {
+      setTrackingLoading(false);
+    }
+  }
+
+  /**
+   * Nạp lại dữ liệu theo dõi khi đơn đang giao (dùng cho polling).
+   *
+   * Không bật cờ loading: bản đồ đang hiện phải đứng yên, chỉ marker di chuyển.
+   * Bật loading sẽ làm cả khối nhấp nháy 10 giây một lần.
+   */
+  async function refreshTracking() {
+    if (!detail) return;
+    const view = await api.getOrderTracking(detail.id);
+    setTracking(view);
+  }
+
+  async function pickDeliveryPoint(point) {
+    if (!detail) return;
+    try {
+      const view = await api.setDeliveryPoint(detail.id, point.lat, point.lng, detail.customer?.address);
+      setTracking(view);
+      setToast('Đã lưu vị trí giao hàng.');
+    } catch (err) {
+      setToast(err.message);
     }
   }
 
@@ -243,26 +287,14 @@ export default function MyOrders() {
               )
             )}
 
-            {/* Timeline */}
-            <div className="hairline pt-3">
-              <p className="text-sm font-semibold text-ink mb-2">Tiến trình đơn hàng</p>
-              {timeline.length === 0 ? (
-                <p className="text-xs text-ink-faint">Chưa có dữ liệu tiến trình</p>
-              ) : (
-                <div className="space-y-2">
-                  {timeline.map((t, i) => (
-                    <div key={i} className="flex items-start gap-3">
-                      <span className={`w-2 h-2 mt-1.5 rounded-full shrink-0 ${i === 0 ? 'bg-forest-600' : 'bg-line-strong'}`} />
-                      <div className="flex-1">
-                        <div className="text-sm font-semibold text-ink">{LABELS[t.status] || t.status}</div>
-                        {t.note && <div className="text-xs text-ink-faint">{t.note}</div>}
-                        <div className="text-xs text-ink-faint">{fmtDateTime(t.createdAt)}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            {/* Theo dõi: dòng thời gian + bản đồ (chức năng 3) */}
+            <OrderTracking
+              tracking={tracking}
+              loading={trackingLoading}
+              error={trackingError}
+              onPickDeliveryPoint={pickDeliveryPoint}
+              onRefresh={refreshTracking}
+            />
 
             {detail.note && (
               <div className="text-sm text-ink-soft bg-warning-bg border border-warning/20 rounded-control px-3 py-2 inline-flex items-center gap-2">

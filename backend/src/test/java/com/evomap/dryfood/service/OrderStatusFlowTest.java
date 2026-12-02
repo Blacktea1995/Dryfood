@@ -11,6 +11,7 @@ import com.evomap.dryfood.repository.CustomerRepository;
 import com.evomap.dryfood.repository.OrderRepository;
 import com.evomap.dryfood.repository.OrderStatusHistoryRepository;
 import com.evomap.dryfood.repository.ProductRepository;
+import com.evomap.dryfood.repository.ShipperLocationRepository;
 import com.evomap.dryfood.repository.VoucherRepository;
 import com.evomap.dryfood.repository.VoucherUsageRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,12 @@ class OrderStatusFlowTest {
     private VoucherRepository voucherRepository;
     @Autowired
     private VoucherUsageRepository voucherUsageRepository;
+    @Autowired
+    private ShipperLocationRepository shipperLocationRepository;
+
+    /** Cau hinh test tat het goi mang ra ngoai: bai test khong duoc phu thuoc Internet. */
+    private final GeocodingService geocodingService = new GeocodingService(false, "", "", 1);
+    private final RouteService routeService = new RouteService(false, "", 1, 0);
 
     private OrderService orderService;
     private Product product;
@@ -62,7 +69,9 @@ class OrderStatusFlowTest {
                         new VoucherTierService(orderRepository, 2_000_000, 5, 365)),
                 new ReturnPolicyService("2026-01", "7", "dieu kien", "quy trinh"),
                 new OrderCancellationService(orderRepository, historyRepository, productRepository,
-                        voucherRepository, voucherUsageRepository));
+                        voucherRepository, voucherUsageRepository),
+                new TrackingService(shipperLocationRepository, geocodingService, routeService,
+                        "", "", "Cua hang test", false, 0));
         customer = customerRepository.save(new Customer("Nguyen Van A", "a@example.com", "0900000000", "Hanoi"));
         product = productRepository.save(new Product("Yen mach", "SP001", "Ngu coc", "goi",
                 100_000.0, 10, "Mo ta", null));

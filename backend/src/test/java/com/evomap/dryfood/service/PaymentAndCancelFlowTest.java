@@ -17,6 +17,7 @@ import com.evomap.dryfood.repository.CustomerRepository;
 import com.evomap.dryfood.repository.OrderRepository;
 import com.evomap.dryfood.repository.OrderStatusHistoryRepository;
 import com.evomap.dryfood.repository.ProductRepository;
+import com.evomap.dryfood.repository.ShipperLocationRepository;
 import com.evomap.dryfood.repository.VoucherRepository;
 import com.evomap.dryfood.repository.VoucherUsageRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +59,8 @@ class PaymentAndCancelFlowTest {
     private VoucherRepository voucherRepository;
     @Autowired
     private VoucherUsageRepository voucherUsageRepository;
+    @Autowired
+    private ShipperLocationRepository shipperLocationRepository;
 
     private PaymentService paymentService;
     private OrderCancellationService cancellationService;
@@ -408,7 +411,11 @@ class PaymentAndCancelFlowTest {
 
         OrderService orderService = new OrderService(orderRepository, customerRepository,
                 productRepository, historyRepository, voucherRepository, voucherUsageRepository,
-                null, null, cancellationService);
+                null, null, cancellationService,
+                new TrackingService(shipperLocationRepository,
+                        new GeocodingService(false, "", "", 1),
+                        new RouteService(false, "", 1, 0),
+                        "", "", "Cua hang test", false, 0));
 
         // Yeu cau nghiep vu: "don da huy khong chuyen sang trang thai giao hang duoc".
         ConflictException ex = assertThrows(ConflictException.class, () ->

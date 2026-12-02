@@ -96,6 +96,21 @@ export const api = {
   },
   getOrder: (id) => request('/orders/' + id),
   getOrderTimeline: (id) => request('/orders/' + id + '/timeline'),
+
+  /** Dữ liệu bản đồ theo dõi đơn: kho, điểm giao, vị trí shipper, tuyến đường. */
+  getOrderTracking: (id) => request('/orders/' + id + '/tracking'),
+
+  /** Khách tự ghim toạ độ điểm giao khi địa chỉ không tự geocode được. */
+  setDeliveryPoint: (id, lat, lng, address) => request('/orders/' + id + '/delivery-point', {
+    method: 'POST',
+    body: JSON.stringify({ lat, lng, address })
+  }),
+
+  /** Nhân viên cập nhật vị trí người giao hàng. */
+  updateShipperLocation: (id, body) => request('/orders/' + id + '/shipper-location', {
+    method: 'POST',
+    body: JSON.stringify(body)
+  }),
   createOrder: (body) => request('/orders', { method: 'POST', body: JSON.stringify(body) }),
 
   /**

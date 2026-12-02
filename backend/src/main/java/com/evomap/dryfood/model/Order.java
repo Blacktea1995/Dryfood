@@ -122,6 +122,23 @@ public class Order {
     @Column(name = "version")
     private Long version;
 
+    // ===== Theo dõi đơn trên bản đồ (chức năng 3) =====
+    // Nullable hết: đơn cũ không có, và geocode có thể thất bại (địa chỉ Việt Nam
+    // hay mơ hồ). Không có toạ độ thì giao diện ẩn bản đồ và chỉ hiện dòng thời
+    // gian — KHÔNG bịa một điểm giao cho đủ.
+
+    /** Địa chỉ giao hàng chụp lại lúc đặt, để sau này khách đổi địa chỉ không làm lệch đơn cũ. */
+    @Column(name = "delivery_address", length = 500)
+    private String deliveryAddress;
+
+    /** Vĩ độ điểm giao (-90..90). Null = chưa xác định được. */
+    @Column(name = "delivery_lat")
+    private Double deliveryLat;
+
+    /** Kinh độ điểm giao (-180..180). Null = chưa xác định được. */
+    @Column(name = "delivery_lng")
+    private Double deliveryLng;
+
     // ===== Vết hủy đơn (chức năng 1) =====
 
     /** Trạng thái hoàn tiền sau khi hủy đơn đã thu tiền. Null = không cần hoàn. */
@@ -379,6 +396,36 @@ public class Order {
     @Transient
     public boolean isCanCancel() {
         return status == Status.PENDING || status == Status.CONFIRMED;
+    }
+
+    public String getDeliveryAddress() {
+        return deliveryAddress;
+    }
+
+    public void setDeliveryAddress(String deliveryAddress) {
+        this.deliveryAddress = deliveryAddress;
+    }
+
+    public Double getDeliveryLat() {
+        return deliveryLat;
+    }
+
+    public void setDeliveryLat(Double deliveryLat) {
+        this.deliveryLat = deliveryLat;
+    }
+
+    public Double getDeliveryLng() {
+        return deliveryLng;
+    }
+
+    public void setDeliveryLng(Double deliveryLng) {
+        this.deliveryLng = deliveryLng;
+    }
+
+    /** Don da co toa do diem giao chua (du ca hai truc). */
+    @Transient
+    public boolean hasDeliveryPoint() {
+        return deliveryLat != null && deliveryLng != null;
     }
 
     public LocalDateTime getCancelledAt() {
