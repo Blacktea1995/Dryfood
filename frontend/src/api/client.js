@@ -83,9 +83,43 @@ export const api = {
     if (size != null) q.push('size=' + size);
     return request('/orders' + (q.length ? '?' + q.join('&') : ''));
   },
+  /** Danh sach don cho man hinh quan ly, loc duoc theo trang thai thanh toan. */
+  getOrdersForStaff: (status, paymentStatus) => {
+    const q = [];
+    if (status) q.push('status=' + status);
+    if (paymentStatus) q.push('paymentStatus=' + paymentStatus);
+    return request('/orders' + (q.length ? '?' + q.join('&') : ''));
+  },
   getOrder: (id) => request('/orders/' + id),
   getOrderTimeline: (id) => request('/orders/' + id + '/timeline'),
   createOrder: (body) => request('/orders', { method: 'POST', body: JSON.stringify(body) }),
+
+  /**
+   * Thong tin chuyen khoan cua don: so tai khoan, so tien, noi dung, chuoi QR.
+   * Chi chu don goi duoc - server tra 403 neu khong phai.
+   */
+  getOrderPayment: (id) => request('/orders/' + id + '/payment'),
+
+  /** Khach khai da chuyen khoan. Chi doi sang "cho doi soat", khong phai "da tra". */
+  claimTransferred: (id) => request('/orders/' + id + '/payment-claim', { method: 'POST', body: '{}' }),
+
+  /** Nhan vien xac nhan tien da ve. */
+  confirmPayment: (id, note) => request('/orders/' + id + '/payment-confirm', {
+    method: 'POST',
+    body: JSON.stringify({ note: note || null })
+  }),
+
+  /** Nhan vien khong thay khoan tien: tra don ve chua thanh toan, bat buoc co ly do. */
+  rejectPayment: (id, reason) => request('/orders/' + id + '/payment-reject', {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  }),
+
+  /** Khach tu huy don cua minh (chi khi don chua bat dau giao). */
+  cancelOrder: (id, reason, note) => request('/orders/' + id + '/cancel', {
+    method: 'POST',
+    body: JSON.stringify({ reason, note: note || null })
+  }),
   updateOrderStatus: (id, status, note) => request('/orders/' + id + '/status', { method: 'PUT', body: JSON.stringify({ status, note }) }),
   deleteOrder: (id) => request('/orders/' + id, { method: 'DELETE' }),
 
@@ -122,6 +156,12 @@ export const api = {
 
   // Policies (công khai, không cần đăng nhập)
   getReturnPolicy: () => request('/policies/return'),
+
+  /**
+   * Chuyen khoan da duoc cau hinh chua. Chi tra co/khong, khong tra so tai khoan,
+   * de checkout biet co hien lua chon nay khong.
+   */
+  getPaymentPolicy: () => request('/policies/payment'),
 
   // Reviews
   getReviews: (productId) => request('/reviews?productId=' + productId),

@@ -17,9 +17,37 @@ public class Order {
         PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED
     }
 
+    /**
+     * Phuong thuc thanh toan.
+     *
+     * <p>Chi mot gia tri {@code TRANSFER} cho chuyen khoan. Da tung co y dinh them
+     * {@code BANK_TRANSFER} cho rieng ma QR, nhung hai gia tri cung nghia se lam
+     * du lieu bi tach doi va moi truy van phai nho xu ly ca hai. Ma QR chi la cach
+     * trinh bay cua cung mot phuong thuc, nen giu mot gia tri.
+     */
     public enum PaymentMethod {
         COD,        // Giao hang thu tien
-        TRANSFER    // Chuyen khoan
+        TRANSFER    // Chuyen khoan ngan hang (co ma QR khi da cau hinh)
+    }
+
+    /**
+     * Trang thai thanh toan cua don.
+     *
+     * <p>Chi don chuyen khoan moi co y nghia dang ky; don COD luon la
+     * {@link #UNPAID} cho den khi giao xong va duoc danh dau da thu tien.
+     *
+     * <p>Quy tac bat buoc: KHACH KHONG BAO GIO tu chuyen duoc sang {@link #PAID}.
+     * Nut "Toi da chuyen khoan" cua khach chi doi sang
+     * {@link #AWAITING_VERIFICATION} — he thong chua co webhook ngan hang nen chi
+     * nhan vien doi soat sao ke moi xac nhan duoc tien da ve.
+     */
+    public enum PaymentStatus {
+        /** Chua thu duoc tien. */
+        UNPAID,
+        /** Khach khai da chuyen; cho nhan vien doi soat sao ke. */
+        AWAITING_VERIFICATION,
+        /** Nhan vien da xac nhan tien ve (hoac COD da thu tien). */
+        PAID
     }
 
     @Id
@@ -60,6 +88,71 @@ public class Order {
     /** Ap dung voucher (neu co). */
     @Column(length = 40)
     private String voucherCode;
+
+    // ===== Vết thanh toán (chức năng 4: QR chuyển khoản) =====
+    // Nullable hết: đơn cũ không có dữ liệu, và ddl-auto=update không thêm được
+    // cột NOT NULL vào bảng đã có dòng.
+
+    /** Trạng thái thanh toán. Null = đơn cũ, hiểu là chưa thu tiền. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", length = 30)
+    private PaymentStatus paymentStatus;
+
+    /** Khách bấm "Tôi đã chuyển khoản" lúc nào (chỉ là khai báo của khách). */
+    @Column(name = "payment_claimed_at")
+    private LocalDateTime paymentClaimedAt;
+
+    /** Nhân viên xác nhận đã nhận tiền lúc nào. */
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    /** Tên nhân viên xác nhận (không lưu email/id để tránh lộ dữ liệu). */
+    @Column(name = "paid_by", length = 120)
+    private String paidBy;
+
+    /** Ghi chú đối soát, ví dụ lý do "Chưa nhận được". */
+    @Column(name = "payment_note", length = 500)
+    private String paymentNote;
+
+    /**
+     * Khóa lạc quan: hai người cùng đổi trạng thái một đơn (khách hủy, nhân viên
+     * xác nhận thanh toán) sẽ nhận lỗi thay vì ghi đè lên nhau.
+     */
+    @Version
+    @Column(name = "version")
+    private Long version;
+
+    // ===== Vết hủy đơn (chức năng 1) =====
+
+    /** Trạng thái hoàn tiền sau khi hủy đơn đã thu tiền. Null = không cần hoàn. */
+    public enum RefundStatus {
+        /** Cần nhân viên kiểm tra và liên hệ hoàn tiền cho khách. */
+        PENDING_REVIEW,
+        /** Nhân viên xác nhận đã hoàn tiền xong. */
+        REFUNDED
+    }
+
+    /** Hủy đơn lúc nào. */
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    /**
+     * Ai hủy đơn.
+     *
+     * <p>Lưu tên hiển thị, không lưu email: đây là dữ liệu hiện cho khách xem, và
+     * tên nhân viên đã đủ để đối soát nội bộ.
+     */
+    @Column(name = "cancelled_by", length = 120)
+    private String cancelledBy;
+
+    /** Lý do hủy đơn (kèm ghi chú nếu khách nhập). */
+    @Column(name = "cancel_reason", length = 255)
+    private String cancelReason;
+
+    /** Tình trạng hoàn tiền; null nghĩa là không phải hoàn. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "refund_status", length = 30)
+    private RefundStatus refundStatus;
 
     // ===== Vết đồng ý chính sách đổi trả =====
     // Ba cột đều nullable: đơn tạo trước chức năng này không có dữ liệu, và
@@ -207,5 +300,100 @@ public class Order {
 
     public void setReturnPolicyAcceptedAt(LocalDateTime returnPolicyAcceptedAt) {
         this.returnPolicyAcceptedAt = returnPolicyAcceptedAt;
+    }
+
+    public PaymentStatus getPaymentStatus() {
+        return paymentStatus;
+    }
+
+    public void setPaymentStatus(PaymentStatus paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+
+    public LocalDateTime getPaymentClaimedAt() {
+        return paymentClaimedAt;
+    }
+
+    public void setPaymentClaimedAt(LocalDateTime paymentClaimedAt) {
+        this.paymentClaimedAt = paymentClaimedAt;
+    }
+
+    public LocalDateTime getPaidAt() {
+        return paidAt;
+    }
+
+    public void setPaidAt(LocalDateTime paidAt) {
+        this.paidAt = paidAt;
+    }
+
+    public String getPaidBy() {
+        return paidBy;
+    }
+
+    public void setPaidBy(String paidBy) {
+        this.paidBy = paidBy;
+    }
+
+    public String getPaymentNote() {
+        return paymentNote;
+    }
+
+    public void setPaymentNote(String paymentNote) {
+        this.paymentNote = paymentNote;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
+    }
+
+    /**
+     * Trang thai thanh toan hieu dung, ke ca don cu chua co gia tri.
+     *
+     * <p>Doc thang truong se tra null cho don tao truoc chuc nang nay, buoc moi
+     * noi goi phai tu kiem tra null. Gom ve mot cho de khong ai quen.
+     */
+    public PaymentStatus effectivePaymentStatus() {
+        return paymentStatus == null ? PaymentStatus.UNPAID : paymentStatus;
+    }
+
+    /** Don da thu duoc tien chua. */
+    public boolean isPaid() {
+        return effectivePaymentStatus() == PaymentStatus.PAID;
+    }
+
+    public LocalDateTime getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public void setCancelledAt(LocalDateTime cancelledAt) {
+        this.cancelledAt = cancelledAt;
+    }
+
+    public String getCancelledBy() {
+        return cancelledBy;
+    }
+
+    public void setCancelledBy(String cancelledBy) {
+        this.cancelledBy = cancelledBy;
+    }
+
+    public String getCancelReason() {
+        return cancelReason;
+    }
+
+    public void setCancelReason(String cancelReason) {
+        this.cancelReason = cancelReason;
+    }
+
+    public RefundStatus getRefundStatus() {
+        return refundStatus;
+    }
+
+    public void setRefundStatus(RefundStatus refundStatus) {
+        this.refundStatus = refundStatus;
     }
 }

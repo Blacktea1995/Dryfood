@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useCart } from './CartContext.jsx';
@@ -9,10 +9,11 @@ import { useInfoModal } from './InfoModal.jsx';
 import { applyServerReturnPolicy } from './footerContent.js';
 import ReturnPolicyModal from './ReturnPolicyModal.jsx';
 import VoucherPicker from './VoucherPicker.jsx';
+import BankTransferModal from './BankTransferModal.jsx';
 
 const PAYMENTS = [
   { value: 'COD', label: 'Thanh toán khi nhận', sub: 'Trả tiền khi nhận hàng (COD)', icon: 'CheckCircle' },
-  { value: 'TRANSFER', label: 'Chuyển khoản', sub: 'Chuyển khoản trước khi giao', icon: 'Info' }
+  { value: 'TRANSFER', label: 'Chuyển khoản', sub: 'Quét mã QR, xác nhận sau khi chuyển', icon: 'Bank' }
 ];
 
 export default function Checkout() {
@@ -29,6 +30,12 @@ export default function Checkout() {
   const [error, setError] = useState('');
   const [placed, setPlaced] = useState(null);
 
+  // Chuyển khoản: chỉ hiện lựa chọn khi cửa hàng đã cấu hình tài khoản nhận tiền.
+  // Chưa cấu hình thì ẩn hẳn, không hiện một số tài khoản bịa để khách chuyển tiền thật vào.
+  const [bankEnabled, setBankEnabled] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrOrderId, setQrOrderId] = useState(null);
+
   // Chính sách đổi trả: chặn giữa bấm "Đặt hàng" và lúc thật sự gửi đơn.
   const [policyOpen, setPolicyOpen] = useState(false);
   const [policy, setPolicy] = useState(null);
@@ -36,6 +43,20 @@ export default function Checkout() {
   const [policyAccepted, setPolicyAccepted] = useState(false);
 
   const finalTotal = appliedVoucher ? Math.max(0, total - appliedVoucher.discount) : total;
+
+  useEffect(() => {
+    let alive = true;
+    api.getPaymentPolicy()
+      .then(res => {
+        if (!alive) return;
+        setBankEnabled(!!res?.bankTransferEnabled);
+        // Đang chọn chuyển khoản mà cửa hàng chưa cấu hình -> tự quay về COD,
+        // nếu không khách sẽ đặt đơn không có cách nào trả tiền.
+        if (!res?.bankTransferEnabled) setPaymentMethod(m => (m === 'TRANSFER' ? 'COD' : m));
+      })
+      .catch(() => { if (alive) setBankEnabled(false); });
+    return () => { alive = false; };
+  }, []);
 
   if (placed) {
     return (
@@ -50,6 +71,18 @@ export default function Checkout() {
         <p className="text-sm text-ink-faint mt-1">
           Tổng tiền: <b className="text-ink tabular">{fmtVND(placed.totalAmount)} ₫</b> · Trạng thái: <b className="text-ink">Chờ xác nhận</b>
         </p>
+        {placed.paymentMethod === 'TRANSFER' && (
+          <p className="mt-4 text-sm text-ink-soft">
+            Đơn này thanh toán bằng chuyển khoản.{' '}
+            <button
+              type="button"
+              onClick={() => { setQrOrderId(placed.id); setQrOpen(true); }}
+              className="font-semibold text-forest-800 hover:underline"
+            >
+              Mở lại mã QR
+            </button>
+          </p>
+        )}
         <div className="flex items-center justify-center gap-3 mt-8">
           <BtnGhost onClick={() => navigate('/store')}>
             <Icon name="ArrowLeft" size={16} />
@@ -122,7 +155,16 @@ export default function Checkout() {
       const order = await api.createOrder(body);
       clearCart();
       setPolicyOpen(false);
-      setPlaced(order);
+
+      // Đơn chuyển khoản: mở ngay mã QR để khách trả tiền, thay vì bắt khách
+      // tự tìm lại trong danh sách đơn.
+      if (order.paymentMethod === 'TRANSFER') {
+        setPlaced(order);
+        setQrOrderId(order.id);
+        setQrOpen(true);
+      } else {
+        setPlaced(order);
+      }
     } catch (err) {
       setError(err.message);
       setPolicyOpen(false);
@@ -174,7 +216,7 @@ export default function Checkout() {
             <div>
               <label className={labelClass + ' mb-2'}>Phương thức thanh toán</label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {PAYMENTS.map(pm => (
+                {PAYMENTS.filter(pm => pm.value !== 'TRANSFER' || bankEnabled).map(pm => (
                   <button
                     type="button"
                     key={pm.value}
@@ -258,6 +300,12 @@ export default function Checkout() {
           </div>
         </div>
       </form>
+
+      <BankTransferModal
+        open={qrOpen}
+        orderId={qrOrderId}
+        onClose={() => setQrOpen(false)}
+      />
 
       <ReturnPolicyModal
         open={policyOpen}

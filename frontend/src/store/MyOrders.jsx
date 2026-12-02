@@ -3,7 +3,9 @@ import { api } from '../api/client.js';
 import StatusBadge, { LABELS } from '../components/StatusBadge.jsx';
 import Modal from '../components/Modal.jsx';
 import { fmtVND, fmtDateTime } from '../utils/format.js';
-import { Icon, PageHeading, EmptyState } from './Ui.jsx';
+import { Icon, PageHeading, EmptyState, BtnPrimary, BtnGhost } from './Ui.jsx';
+import BankTransferModal from './BankTransferModal.jsx';
+import CancelOrderModal from './CancelOrderModal.jsx';
 
 const FILTERS = [
   { value: '', label: 'Tất cả' },
@@ -21,6 +23,8 @@ export default function MyOrders() {
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   useEffect(() => {
     load();
@@ -36,6 +40,16 @@ export default function MyOrders() {
       setError(e.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  /** Nap lai mot don sau khi trang thai doi (vd vua khai bao chuyen khoan). */
+  async function refreshDetail(id) {
+    try {
+      const data = await api.getOrder(id);
+      setDetail(data);
+    } catch {
+      /* giu nguyen du lieu dang hien, khong lam phien khach */
     }
   }
 
@@ -186,6 +200,34 @@ export default function MyOrders() {
               <b className="text-ink">{detail.paymentMethod === 'TRANSFER' ? 'Chuyển khoản' : 'Khi nhận hàng (COD)'}</b>
             </div>
 
+            {/* Thanh toan chuyen khoan: mo lai ma QR khi don chua tra tien */}
+            {detail.paymentMethod === 'TRANSFER' && detail.status !== 'CANCELLED' && (
+              detail.paymentStatus === 'PAID' ? (
+                <div className="rounded-control border border-success/30 bg-forest-50 px-3 py-2 text-sm text-forest-800 inline-flex items-center gap-2">
+                  <Icon name="CheckCircle" size={16} />
+                  Đã nhận được thanh toán
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setQrOpen(true)}
+                  className="w-full rounded-control border-2 border-forest-600 bg-forest-50 px-4 py-3 text-left transition-colors hover:bg-forest-100"
+                >
+                  <div className="text-sm font-bold text-ink inline-flex items-center gap-2">
+                    <Icon name="Bank" size={18} />
+                    {detail.paymentStatus === 'AWAITING_VERIFICATION'
+                      ? 'Đang chờ cửa hàng đối soát chuyển khoản'
+                      : 'Thanh toán bằng chuyển khoản'}
+                  </div>
+                  <div className="text-xs text-ink-faint mt-0.5">
+                    {detail.paymentStatus === 'AWAITING_VERIFICATION'
+                      ? 'Bấm để xem lại thông tin đã chuyển'
+                      : 'Bấm để mở mã QR và thông tin tài khoản'}
+                  </div>
+                </button>
+              )
+            )}
+
             {/* Timeline */}
             <div className="hairline pt-3">
               <p className="text-sm font-semibold text-ink mb-2">Tiến trình đơn hàng</p>
@@ -214,10 +256,70 @@ export default function MyOrders() {
               </div>
             )}
 
+            {canCancel(detail) && (
+              <div className="hairline pt-3">
+                <BtnGhost onClick={() => setCancelOpen(true)} className="w-full">
+                  <Icon name="XCircle" size={16} />
+                  Hủy đơn hàng
+                </BtnGhost>
+                <p className="text-xs text-ink-faint mt-1.5 text-center">
+                  Chỉ hủy được khi đơn chưa bắt đầu giao.
+                </p>
+              </div>
+            )}
+
+            {detail.status === 'CANCELLED' && detail.cancelReason && (
+              <div className="rounded-control border border-line bg-bone-100 px-3 py-2 text-sm">
+                <p className="text-xs text-ink-faint">Đã hủy</p>
+                <p className="text-ink">{detail.cancelReason}</p>
+                {detail.refundStatus === 'PENDING_REVIEW' && (
+                  <p className="text-xs text-warning mt-1">
+                    Khoản chuyển khoản của bạn đang chờ cửa hàng xử lý hoàn tiền.
+                  </p>
+                )}
+                {detail.refundStatus === 'REFUNDED' && (
+                  <p className="text-xs text-success mt-1">Đã hoàn tiền.</p>
+                )}
+              </div>
+            )}
+
             <div className="text-xs text-ink-faint">Ngày đặt: {fmtDateTime(detail.createdAt)}</div>
           </div>
         )}
       </Modal>
+
+      <BankTransferModal
+        open={qrOpen}
+        orderId={detail?.id}
+        onClose={() => {
+          setQrOpen(false);
+          load();
+          if (detail) refreshDetail(detail.id);
+        }}
+      />
+
+      <CancelOrderModal
+        open={cancelOpen}
+        order={detail}
+        onClose={() => setCancelOpen(false)}
+        onDone={() => {
+          setCancelOpen(false);
+          setDetail(null);
+          load();
+        }}
+      />
     </div>
   );
+}
+
+/**
+ * Khách tự hủy được khi đơn chưa bắt đầu giao.
+ *
+ * Điều kiện này lặp lại ở server (nguồn sự thật). Ở đây chỉ để giao diện không
+ * hiện nút bấm vào sẽ bị từ chối.
+ */
+function canCancel(order) {
+  if (!order) return false;
+  if (order.status !== 'PENDING' && order.status !== 'CONFIRMED') return false;
+  return true;
 }

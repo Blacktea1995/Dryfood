@@ -86,8 +86,15 @@ public class AuthInterceptor implements HandlerInterceptor {
         // Goi y san pham lien quan: khach hang da dang nhap cung xem duoc (trang chi tiet san pham)
         boolean recommendPath = method.equals("GET") && path.equals("/api/analytics/recommend");
 
+        // Hai thao tac doi soat tien chi danh cho nhan vien. POST vao /api/orders/**
+        // mac dinh khong bi chan (khach can dat hang), nen phai liet ke rieng o day,
+        // neu khong khach se tu xac nhan duoc don da thanh toan.
+        boolean paymentReconcile = method.equals("POST")
+                && (path.endsWith("/payment-confirm") || path.endsWith("/payment-reject"));
+
         // Admin-only areas
-        boolean adminArea = path.startsWith("/api/customers")
+        boolean adminArea = paymentReconcile
+                || path.startsWith("/api/customers")
                 || path.startsWith("/api/dashboard")
                 || path.startsWith("/api/export")
                 || (path.startsWith("/api/analytics") && !recommendPath)

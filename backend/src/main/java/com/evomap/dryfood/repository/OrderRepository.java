@@ -1,6 +1,8 @@
 package com.evomap.dryfood.repository;
 
 import com.evomap.dryfood.model.Order;
+import com.evomap.dryfood.model.Order.PaymentMethod;
+import com.evomap.dryfood.model.Order.PaymentStatus;
 import com.evomap.dryfood.model.Order.Status;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -96,6 +98,40 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("SELECT o.status, COUNT(o) FROM Order o GROUP BY o.status")
     List<Object[]> countByStatusAll();
+
+    /**
+     * Don chuyen khoan chua thanh toan da qua han, de tac vu dinh ky tu huy.
+     *
+     * <p>Chi lay don con o trang thai chua giao (PENDING/CONFIRMED) va chua thu
+     * duoc tien: don da chuyen sang dang giao thi khong duoc tu huy nua.
+     *
+     * @param methods cac phuong thuc chuyen khoan can xet
+     * @param statuses trang thai don con huy duoc
+     * @param before don tao truoc moc nay la qua han
+     */
+    @Query("SELECT o FROM Order o WHERE o.paymentMethod IN :methods "
+            + "AND o.status IN :statuses "
+            + "AND (o.paymentStatus IS NULL OR o.paymentStatus <> :paid) "
+            + "AND o.createdAt < :before")
+    List<Order> findExpiredUnpaidTransfers(@Param("methods") List<PaymentMethod> methods,
+                                           @Param("statuses") List<Status> statuses,
+                                           @Param("paid") PaymentStatus paid,
+                                           @Param("before") LocalDateTime before);
+
+    /**
+     * Loc don theo trang thai thanh toan cho trang quan ly don.
+     *
+     * <p>Nhan chuoi va doi sang enum trong service de tra 400 ro rang khi gia tri
+     * sai, thay vi loi 500 cua tang du lieu.
+     */
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items LEFT JOIN FETCH o.customer "
+            + "WHERE o.paymentStatus = :paymentStatus ORDER BY o.createdAt DESC")
+    List<Order> findByPaymentStatusWithItems(@Param("paymentStatus") PaymentStatus paymentStatus);
+
+    /** Don dang cho doi soat chuyen khoan (nhan vien can thay truoc tien). */
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items LEFT JOIN FETCH o.customer "
+            + "WHERE o.paymentStatus = :paymentStatus ORDER BY o.createdAt ASC")
+    List<Order> findByPaymentStatusWithItemsOldestFirst(@Param("paymentStatus") PaymentStatus paymentStatus);
 
     /**
      * Top san pham ban chay: gop quantity + doanh thu theo product tu order_items

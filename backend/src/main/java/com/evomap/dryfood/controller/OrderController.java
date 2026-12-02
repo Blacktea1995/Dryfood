@@ -5,6 +5,7 @@ import com.evomap.dryfood.model.Customer;
 import com.evomap.dryfood.model.Order;
 import com.evomap.dryfood.model.OrderStatusHistory;
 import com.evomap.dryfood.model.User;
+import com.evomap.dryfood.service.OrderCancellationService;
 import com.evomap.dryfood.service.OrderRequest;
 import com.evomap.dryfood.service.OrderService;
 import jakarta.validation.Valid;
@@ -20,18 +21,27 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderCancellationService cancellationService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService,
+                          OrderCancellationService cancellationService) {
         this.orderService = orderService;
+        this.cancellationService = cancellationService;
     }
 
     @GetMapping
     public Object list(@RequestParam(required = false) String status,
+                       @RequestParam(required = false) String paymentStatus,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        @RequestAttribute("user") User user) {
         if (user.getRole() == User.Role.CUSTOMER) {
             return orderService.findByCustomer(user.getCustomerId(), status);
+        }
+        // Loc theo trang thai thanh toan: nhan vien can thay don "cho doi soat
+        // chuyen khoan" truoc tien. Chi ap dung cho man hinh quan ly.
+        if (paymentStatus != null && !paymentStatus.isBlank()) {
+            return orderService.findByPaymentStatus(paymentStatus);
         }
         return orderService.findAllWithPage(status, page, size);
     }
@@ -84,6 +94,33 @@ public class OrderController {
             throw new com.evomap.dryfood.exception.NotFoundException("Khong tim thay don hang id=" + id);
         }
         return orderService.timeline(id);
+    }
+
+    /**
+     * Khach tu huy don cua minh.
+     *
+     * <p>Dung POST chu khong phai DELETE: DELETE tren /api/orders/** da bi khoa cho
+     * quan tri tu truoc, va huy don khong phai xoa du lieu — don van con de doi
+     * soat, chi doi trang thai.
+     *
+     * <p>Ma loi: 403 khong phai chu don, 409 don khong con huy duoc (kem trang thai
+     * hien tai), 404 khong co don.
+     */
+    @PostMapping("/{id}/cancel")
+    public Order cancel(@PathVariable Long id,
+                        @RequestBody(required = false) CancelRequest body,
+                        @RequestAttribute("user") User user) {
+        if (user.getRole() != User.Role.CUSTOMER) {
+            throw new BadRequestException(
+                    "Tài khoản nhân viên hủy đơn ở trang quản lý đơn, không dùng đường dẫn này.");
+        }
+        String reason = body == null ? null : body.reason();
+        String note = body == null ? null : body.note();
+        return cancellationService.cancelByCustomer(id, user.getCustomerId(), reason, note);
+    }
+
+    /** Ly do huy don do khach chon. */
+    public record CancelRequest(String reason, String note) {
     }
 
     @DeleteMapping("/{id}")

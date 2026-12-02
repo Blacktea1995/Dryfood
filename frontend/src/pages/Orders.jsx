@@ -7,11 +7,166 @@ import { fmtVND, fmtDateTime } from '../utils/format.js';
 
 const STATUS_ORDER = ['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED'];
 
+/** Trạng thái thanh toán dùng để lọc, đúng giá trị enum của backend. */
+const PAYMENT_FILTERS = [
+  { value: 'UNPAID', label: 'Chưa thanh toán' },
+  { value: 'AWAITING_VERIFICATION', label: 'Chờ đối soát' },
+  { value: 'PAID', label: 'Đã thanh toán' }
+];
+
+const PAYMENT_LABELS = {
+  UNPAID: 'Chưa thanh toán',
+  AWAITING_VERIFICATION: 'Chờ đối soát',
+  PAID: 'Đã thanh toán'
+};
+
+/** Nhãn nhỏ cho trạng thái thanh toán, chỉ hiện với đơn chuyển khoản. */
+function PaymentBadge({ status }) {
+  const s = status || 'UNPAID';
+  const cls = s === 'PAID'
+    ? 'bg-forest-100 text-forest-800'
+    : s === 'AWAITING_VERIFICATION'
+      ? 'bg-warning-bg text-warning border border-warning/30'
+      : 'bg-bone-100 text-ink-faint';
+  return (
+    <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${cls}`}>
+      {PAYMENT_LABELS[s] || s}
+    </span>
+  );
+}
+
+/**
+ * Khối đối soát chuyển khoản cho nhân viên.
+ *
+ * Quy tắc nghiệp vụ nằm ở backend: khách chỉ khai báo, chỉ nhân viên mới đánh dấu
+ * đã nhận tiền. Ở đây không có nút nào cho phép bỏ qua bước đối soát.
+ */
+function PaymentReconcile({ order, onChanged, onError }) {
+  const [busy, setBusy] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+
+  const status = order.paymentStatus || 'UNPAID';
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      const updated = await api.confirmPayment(order.id);
+      onChanged(updated);
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    if (!reason.trim()) return;
+    setBusy(true);
+    try {
+      const updated = await api.rejectPayment(order.id, reason.trim());
+      onChanged(updated);
+      setRejecting(false);
+      setReason('');
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-control border border-line bg-bone-100/60 p-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold text-ink inline-flex items-center gap-1.5">
+          <Icon name="Bank" size={16} />
+          Đối soát chuyển khoản
+        </span>
+        <PaymentBadge status={status} />
+      </div>
+
+      {status === 'PAID' ? (
+        <p className="text-xs text-ink-soft">
+          Đã xác nhận{order.paidBy ? ` bởi ${order.paidBy}` : ''}
+          {order.paidAt ? ` · ${fmtDateTime(order.paidAt)}` : ''}.
+        </p>
+      ) : status === 'AWAITING_VERIFICATION' ? (
+        <>
+          <p className="text-xs text-ink-soft">
+            Khách báo đã chuyển
+            {order.paymentClaimedAt ? ` lúc ${fmtDateTime(order.paymentClaimedAt)}` : ''}.
+            Kiểm tra sao kê rồi xác nhận.
+          </p>
+
+          {rejecting ? (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-ink" htmlFor="reject-reason">
+                Lý do chưa nhận được tiền <span className="text-danger">*</span>
+              </label>
+              <textarea
+                id="reject-reason"
+                value={reason}
+                onChange={e => setReason(e.target.value.slice(0, 200))}
+                rows={2}
+                placeholder="VD: Chưa thấy khoản tiền trong sao kê ngày..."
+                className="w-full px-2.5 py-2 rounded-control border border-line-strong bg-surface text-sm text-ink focus:ring-2 focus:ring-forest-500 focus:outline-none"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={reject}
+                  disabled={busy || !reason.trim()}
+                  className="px-3 py-1.5 rounded-control bg-danger text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {busy ? 'Đang gửi...' : 'Gửi lý do'}
+                </button>
+                <button
+                  onClick={() => { setRejecting(false); setReason(''); }}
+                  disabled={busy}
+                  className="px-3 py-1.5 rounded-control bg-bone-200 text-ink-soft text-xs font-semibold"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={confirm}
+                disabled={busy}
+                className="px-3 py-1.5 rounded-control bg-forest-800 hover:bg-forest-700 text-bone-50 text-xs font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                <Icon name="CheckCircle" size={14} />
+                Đã nhận được tiền
+              </button>
+              <button
+                onClick={() => setRejecting(true)}
+                disabled={busy}
+                className="px-3 py-1.5 rounded-control bg-bone-200 text-ink-soft text-xs font-semibold disabled:opacity-50"
+              >
+                Chưa nhận được
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="text-xs text-ink-soft">
+          Khách chưa báo chuyển khoản. Khi khách báo, nút xác nhận sẽ hiện ở đây.
+        </p>
+      )}
+
+      {order.paymentNote && (
+        <p className="text-xs text-ink-faint">Ghi chú: {order.paymentNote}</p>
+      )}
+    </div>
+  );
+}
+
 export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const PAGE_SIZE = 100;
@@ -32,17 +187,21 @@ export default function Orders() {
 
   useEffect(() => {
     setPage(0);
-  }, [statusFilter]);
+  }, [statusFilter, paymentFilter]);
 
   useEffect(() => {
     loadAll();
-  }, [statusFilter, page]);
+  }, [statusFilter, page, paymentFilter]);
 
   async function loadAll() {
     try {
       setError('');
       const [o, p, c] = await Promise.all([
-        api.getOrders(statusFilter, page, PAGE_SIZE),
+        // Lọc theo trạng thái thanh toán là đường riêng của server (không phân trang),
+        // dùng khi nhân viên cần xem hết đơn đang chờ đối soát chuyển khoản.
+        paymentFilter
+          ? api.getOrdersForStaff(statusFilter, paymentFilter)
+          : api.getOrders(statusFilter, page, PAGE_SIZE),
         api.getProducts(),
         api.getCustomers()
       ]);
@@ -202,6 +361,26 @@ export default function Orders() {
             </button>
           ))}
         </div>
+
+        {/* Lọc theo thanh toán: nhân viên cần thấy ngay đơn nào đang chờ đối soát */}
+        <div className="flex items-center gap-2 flex-wrap mt-3 pt-3 border-t border-line">
+          <span className="text-sm text-ink-soft font-medium mr-1">Thanh toán:</span>
+          <button
+            onClick={() => setPaymentFilter('')}
+            className={`px-3 py-1.5 rounded-control text-xs font-semibold transition-colors ${!paymentFilter ? 'bg-forest-800 text-bone-50' : 'bg-bone-100 text-ink-soft hover:bg-bone-200'}`}
+          >
+            Tất cả
+          </button>
+          {PAYMENT_FILTERS.map(p => (
+            <button
+              key={p.value}
+              onClick={() => setPaymentFilter(p.value)}
+              className={`px-3 py-1.5 rounded-control text-xs font-semibold transition-colors ${paymentFilter === p.value ? 'bg-forest-800 text-bone-50' : 'bg-bone-100 text-ink-soft hover:bg-bone-200'}`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {error && <div className="bg-rose-50 border border-rose-200 text-danger rounded-card p-4 text-sm">{error}</div>}
@@ -238,7 +417,14 @@ export default function Orders() {
                       <span className="text-xs text-ink-faint">{itemCount} sản phẩm</span>
                     </td>
                     <td className="px-4 py-3 text-right font-bold text-ink">{fmtVND(o.totalAmount)} ₫</td>
-                    <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
+                    <td className="px-4 py-3">
+                  <div className="flex flex-col gap-1 items-start">
+                    <StatusBadge status={o.status} />
+                    {o.paymentMethod === 'TRANSFER' && (
+                      <PaymentBadge status={o.paymentStatus} />
+                    )}
+                  </div>
+                </td>
                     <td className="px-4 py-3 text-ink-soft text-xs">{fmtDateTime(o.createdAt)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-2">
@@ -451,6 +637,15 @@ export default function Orders() {
               <span>Thanh toán:</span>
               <b className="text-ink">{detail.paymentMethod === 'TRANSFER' ? 'Chuyển khoản' : 'Khi nhận hàng (COD)'}</b>
             </div>
+
+            {/* Đối soát chuyển khoản: chỉ nhân viên thấy và chỉ nhân viên bấm được */}
+            {detail.paymentMethod === 'TRANSFER' && (
+              <PaymentReconcile
+                order={detail}
+                onChanged={(updated) => { setDetail(updated); loadAll(); }}
+                onError={setError}
+              />
+            )}
 
             {/* Timeline */}
             <div className="hairline pt-3">

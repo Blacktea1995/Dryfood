@@ -6,12 +6,13 @@ import {
   Truck, ShieldCheck, Clock, Leaf, Storefront, List, Basket, Bank, TrendUp, TrendDown,
   Users, Receipt, Percent, ChartLineUp, Export, PencilSimple, Trash, Image, ChatCircle,
   House, Phone, FacebookLogo, ChatCircleDots, YoutubeLogo, ArrowUp, Play,
-  BowlFood, PiggyBank, Fish, Nut, OrangeSlice, Carrot, Pepper, Cookie, SortAscending, Funnel
+  BowlFood, PiggyBank, Fish, Nut, OrangeSlice, Carrot, Pepper, Cookie, SortAscending, Funnel,
+  Copy, Check, XCircle, ArrowClockwise
 } from '@phosphor-icons/react';
 import { productImageUrl, productImageFallback, categoryImage } from './productImages.js';
 
 /* Phosphor icon set: one family, consistent stroke, one size scale */
-export { CheckCircle, WarningCircle, MagnifyingGlass, Truck, ShieldCheck, Clock, Leaf, Storefront, List, Basket, Bank, TrendUp, TrendDown, Users, Receipt, Percent, ChartLineUp, Export, PencilSimple, Trash, Image, ChatCircle, CaretDown, House, Phone, FacebookLogo, ChatCircleDots, YoutubeLogo, ArrowUp, Play, BowlFood, PiggyBank, Fish, Nut, OrangeSlice, Carrot, Pepper, Cookie, SortAscending, Funnel };
+export { CheckCircle, WarningCircle, MagnifyingGlass, Truck, ShieldCheck, Clock, Leaf, Storefront, List, Basket, Bank, TrendUp, TrendDown, Users, Receipt, Percent, ChartLineUp, Export, PencilSimple, Trash, Image, ChatCircle, CaretDown, House, Phone, FacebookLogo, ChatCircleDots, YoutubeLogo, ArrowUp, Play, BowlFood, PiggyBank, Fish, Nut, OrangeSlice, Carrot, Pepper, Cookie, SortAscending, Funnel, Copy, Check, XCircle, ArrowClockwise };
 
 export function Icon({ name, size = 18, weight = 'regular', className = '' }) {
   const Icons = {
@@ -20,7 +21,8 @@ export function Icon({ name, size = 18, weight = 'regular', className = '' }) {
     Truck, ShieldCheck, Clock, Leaf, Storefront, List, Basket, Bank, TrendUp, TrendDown,
     Users, Receipt, Percent, ChartLineUp, Export, PencilSimple, Trash, Image,
     House, Phone, FacebookLogo, ChatCircleDots, YoutubeLogo, ArrowUp, Play,
-    BowlFood, PiggyBank, Fish, Nut, OrangeSlice, Carrot, Pepper, Cookie, SortAscending, Funnel
+    BowlFood, PiggyBank, Fish, Nut, OrangeSlice, Carrot, Pepper, Cookie, SortAscending, Funnel,
+    Copy, Check, XCircle, ArrowClockwise
   };
   const C = Icons[name];
   if (!C) return null;

@@ -245,7 +245,7 @@ public class VoucherSuggestionService {
         String name = String.valueOf(method);
         return switch (name) {
             case "COD" -> "khi nhận hàng (COD)";
-            case "TRANSFER", "BANK_TRANSFER" -> "chuyển khoản";
+            case "TRANSFER" -> "chuyển khoản";
             default -> name;
         };
     }

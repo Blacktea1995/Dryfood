@@ -35,6 +35,7 @@ public class OrderService {
     private final VoucherUsageRepository voucherUsageRepository;
     private final VoucherSuggestionService voucherSuggestionService;
     private final ReturnPolicyService returnPolicyService;
+    private final OrderCancellationService cancellationService;
 
     public OrderService(OrderRepository orderRepository,
                         CustomerRepository customerRepository,
@@ -43,7 +44,8 @@ public class OrderService {
                         VoucherRepository voucherRepository,
                         VoucherUsageRepository voucherUsageRepository,
                         VoucherSuggestionService voucherSuggestionService,
-                        ReturnPolicyService returnPolicyService) {
+                        ReturnPolicyService returnPolicyService,
+                        OrderCancellationService cancellationService) {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
@@ -52,6 +54,7 @@ public class OrderService {
         this.voucherUsageRepository = voucherUsageRepository;
         this.voucherSuggestionService = voucherSuggestionService;
         this.returnPolicyService = returnPolicyService;
+        this.cancellationService = cancellationService;
     }
 
     public List<Order> findAll(String status) {
@@ -122,6 +125,22 @@ public class OrderService {
             }
         }
         return orderRepository.findByCustomerIdWithItems(customerId);
+    }
+
+    /**
+     * Loc don theo trang thai thanh toan (man hinh quan ly don).
+     *
+     * <p>Nhan chuoi de tra 400 ro rang khi gia tri sai, thay vi de tang du lieu
+     * nem loi 500.
+     */
+    public List<Order> findByPaymentStatus(String paymentStatus) {
+        Order.PaymentStatus st;
+        try {
+            st = Order.PaymentStatus.valueOf(paymentStatus.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Trang thai thanh toan khong hop le: " + paymentStatus);
+        }
+        return orderRepository.findByPaymentStatusWithItems(st);
     }
 
     public Order findById(Long id) {
@@ -277,6 +296,11 @@ public class OrderService {
      * Doi trang thai mot don da load san va ghi lich su. Khong tu kiem tra quyen
      * (noi goi phai kiem tra), nhung TU dong hoan kho khi chuyen sang huy va tu
      * choi chuyen mot don da huy sang trang thai khac.
+     *
+     * <p>Rieng viec huy duoc uy quyen cho {@link OrderCancellationService}: huy
+     * khong chi doi trang thai ma con hoan kho, hoan luot voucher va ghi nhan
+     * hoan tien. Neu o day tu lam thi se co hai duong huy khac nhau, va duong nao
+     * quen hoan voucher thi voucher bi tru oan.
      */
     @Transactional
     public Order applyStatus(Order order, Status newStatus, String note,
@@ -292,9 +316,9 @@ public class OrderService {
                     "Don hang da huy (" + order.getOrderCode() + ") nen khong the chuyen sang " + newStatus);
         }
 
-        // Huy don: hoan lai stock da tru (chi khi truoc do con tru stock).
         if (newStatus == Status.CANCELLED) {
-            restoreStock(order);
+            String reason = (note == null || note.isBlank()) ? "Nhân viên hủy đơn" : note.trim();
+            return cancellationService.doCancel(order, reason, actor, actorName, false);
         }
 
         order.setStatus(newStatus);

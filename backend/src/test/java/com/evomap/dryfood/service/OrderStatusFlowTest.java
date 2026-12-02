@@ -60,7 +60,9 @@ class OrderStatusFlowTest {
                 historyRepository, voucherRepository, voucherUsageRepository,
                 new VoucherSuggestionService(voucherRepository, voucherUsageRepository,
                         new VoucherTierService(orderRepository, 2_000_000, 5, 365)),
-                new ReturnPolicyService("2026-01", "7", "dieu kien", "quy trinh"));
+                new ReturnPolicyService("2026-01", "7", "dieu kien", "quy trinh"),
+                new OrderCancellationService(orderRepository, historyRepository, productRepository,
+                        voucherRepository, voucherUsageRepository));
         customer = customerRepository.save(new Customer("Nguyen Van A", "a@example.com", "0900000000", "Hanoi"));
         product = productRepository.save(new Product("Yen mach", "SP001", "Ngu coc", "goi",
                 100_000.0, 10, "Mo ta", null));
