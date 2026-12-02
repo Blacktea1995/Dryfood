@@ -1,0 +1,52 @@
+@startuml
+'title Hình 3.17 - Sơ đồ tuần tự: Trợ lý ảo trả lời câu hỏi
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Người dùng" as U
+participant "ChatWidget.jsx" as UI
+participant "AssistantController" as C
+participant "AssistantService" as S
+participant "OpenAiChatService" as AI
+database "MySQL" as DB
+
+U -> UI : Nhập câu hỏi
+UI -> C : GET /api/assistant/chat?q=...
+C -> S : answer(q, user)
+S -> S : normalize(q) - bỏ dấu, chữ thường
+alt Câu hỏi rỗng
+  S --> C : Câu chào và 4 gợi ý nhanh
+else Có nội dung
+  alt Câu hỏi tra cứu đơn hàng
+    S -> S : trích mã đơn bằng biểu thức chính quy
+    S -> DB : findByOrderCode(code)
+    S -> S : chỉ trả thông tin nếu đơn thuộc người hỏi
+  else Khớp câu hỏi thường gặp
+    S -> S : so khớp từ khoá giao hàng, thanh toán,\nđổi trả, khuyến mãi, liên hệ, đăng nhập
+  else Tìm theo tên sản phẩm
+    S -> DB : productService.search(query)
+    DB --> S : Tối đa 5 sản phẩm
+  else Không khớp
+    S -> S : Câu trả lời hướng dẫn lại
+  end
+  opt Có OPENAI_API_KEY
+    S -> AI : chat(systemPrompt, dữ kiện tầng quy tắc)
+    alt Gọi thành công
+      AI --> S : Câu trả lời diễn đạt lại
+    else Lỗi, quá hạn mức hoặc timeout
+      AI --> S : null, giữ câu trả lời tầng quy tắc
+    end
+  end
+end
+S --> C : Reply(text, products, order, quickReplies)
+C --> UI : 200 OK
+UI --> U : Bong bóng chat, thẻ sản phẩm, nút hỏi nhanh
+@enduml

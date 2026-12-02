@@ -1,0 +1,49 @@
+@startuml
+'title Hình 3.14 - Sơ đồ tuần tự: Quản trị viên cập nhật trạng thái đơn hàng
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Quản trị viên" as AD
+participant "Admin/Orders.jsx" as UI
+participant "OrderController" as C
+participant "OrderService" as S
+database "MySQL" as DB
+
+AD -> UI : Chọn đơn, chọn trạng thái mới
+UI -> C : PUT /api/orders/{id}/status {status, note}
+C -> S : updateStatus(id, status, note)
+S -> DB : findById(id)
+alt Không có đơn
+  S --> C : NotFoundException -> 404
+else Có đơn
+  S -> S : Status.valueOf(status.toUpperCase())
+  alt Giá trị trạng thái không hợp lệ
+    S --> C : BadRequestException -> 400
+  else Trạng thái mới trùng trạng thái cũ
+    S --> C : Order (không ghi lịch sử)
+  else Trạng thái mới hợp lệ
+    opt newStatus = CANCELLED
+      S -> DB : hoàn kho: stock += quantity
+    end
+    S -> DB : UPDATE orders SET status
+    S -> DB : INSERT order_status_history
+    S --> C : Order
+    C --> UI : 200 OK
+    UI --> AD : Bảng đơn cập nhật
+  end
+end
+note right of S
+  Hệ thống không ràng buộc thứ tự
+  chuyển trạng thái; mọi giá trị trong
+  enum PENDING, CONFIRMED, SHIPPING,
+  DELIVERED, CANCELLED đều được chấp nhận.
+end note
+@enduml

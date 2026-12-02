@@ -1,0 +1,86 @@
+@startuml
+'title Hình 3.23 - Sơ đồ lớp các thực thể nghiệp vụ
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 14
+skinparam shadowing false
+hide empty methods
+hide circle
+left to right direction
+
+class User {
+  - id : Long
+  - email : String
+  - passwordHash : String
+  - role : Role
+  - customerId : Long
+}
+class AuthToken {
+  - token : String
+  - expiresAt : LocalDateTime
+}
+class Customer {
+  - id : Long
+  - name : String
+  - email : String
+  - phone : String
+  - address : String
+}
+class Order {
+  - id : Long
+  - orderCode : String
+  - totalAmount : Double
+  - status : Status
+  - paymentMethod : PaymentMethod
+  - voucherCode : String
+  + addItem(item : OrderItem) : void
+}
+class OrderItem {
+  - productName : String
+  - quantity : Integer
+  - price : Double
+  + subtotal() : Double
+}
+class OrderStatusHistory {
+  - status : Status
+  - note : String
+  - createdAt : LocalDateTime
+}
+class Voucher {
+  - id : Long
+  - code : String
+  - type : Type
+  - discountValue : Double
+  - minOrder : Double
+  - usedCount : Integer
+  + isValid() : boolean
+  + discountFor(total : double) : double
+}
+class Product {
+  - id : Long
+  - sku : String
+  - name : String
+  - price : Double
+  - stock : Integer
+  - avgRating : Double
+}
+class Review {
+  - id : Long
+  - rating : Integer
+  - comment : String
+  - createdAt : LocalDateTime
+}
+
+User "1" --> "0..*" AuthToken : sở hữu >
+User "0..1" --> "1" Customer : liên kết >
+Customer "1" --> "0..*" Order : đặt >
+Order "1" *-- "1..*" OrderItem : gồm >
+Product "1" --> "0..*" OrderItem : tham chiếu >
+Order "1" --> "0..*" OrderStatusHistory : ghi nhận >
+Product "1" --> "0..*" Review : được đánh giá >
+User "1" --> "0..*" Review : viết >
+Voucher "1" --> "0..*" Order : áp dụng theo mã >
+@enduml

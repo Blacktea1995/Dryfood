@@ -1,0 +1,40 @@
+@startuml
+'title Hình 3.10 - Sơ đồ tuần tự: Thêm sản phẩm vào giỏ hàng
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Khách" as U
+participant "ProductDetail.jsx" as UI
+participant "CartContext.jsx" as CTX
+participant "localStorage" as LS
+
+U -> UI : Chọn số lượng, bấm "Thêm vào giỏ"
+UI -> CTX : addItem(product, quantity)
+CTX -> LS : readCart() (khoá "df_cart")
+LS --> CTX : Mảng item hiện có (hoặc rỗng)
+CTX -> CTX : Tìm item cùng productId
+alt Đã có trong giỏ
+  CTX -> CTX : quantity += số lượng mới
+  CTX -> CTX : quantity = min(quantity, stock)
+else Chưa có
+  CTX -> CTX : Thêm item mới\n{productId, name, price, unit,\nimageUrl, stock, quantity}
+end
+CTX -> LS : setItem("df_cart", JSON)
+CTX -> CTX : setLastAdded(product) - hiện toast 3,5 giây
+CTX --> UI : Cập nhật state giỏ hàng
+UI --> U : Toast "Đã thêm vào giỏ", badge tăng
+note right of LS
+  Giỏ hàng chỉ lưu phía trình duyệt.
+  Hệ thống không có bảng giỏ hàng
+  trong CSDL; giỏ mất khi xoá
+  dữ liệu trình duyệt.
+end note
+@enduml

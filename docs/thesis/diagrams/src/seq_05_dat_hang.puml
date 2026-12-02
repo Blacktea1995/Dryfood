@@ -1,0 +1,48 @@
+@startuml
+'title Hình 3.11 - Sơ đồ tuần tự: Đặt hàng
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Khách hàng" as U
+participant "Checkout.jsx" as UI
+participant "AuthInterceptor" as IC
+participant "OrderController" as C
+participant "OrderService" as S
+database "MySQL" as DB
+
+U -> UI : Chọn thanh toán, nhập ghi chú, bấm "Đặt hàng"
+UI -> IC : POST /api/orders kèm Bearer token
+IC -> DB : findByToken(token)
+alt Token sai hoặc hết hạn
+  IC --> UI : 401 Unauthorized
+else Token hợp lệ
+  IC -> C : create(OrderRequest, user)
+  C -> S : create(request)
+  S -> S : new Order(customer), setNote, setPaymentMethod
+  loop Mỗi dòng hàng trong đơn
+    S -> DB : findById(productId)
+    alt Số lượng <= 0 hoặc vượt tồn kho
+      S --> C : BadRequestException -> 400
+    else Đủ hàng
+      S -> DB : UPDATE products SET stock = stock - quantity
+    end
+  end
+  opt Có voucherCode
+    S -> DB : đọc voucher, kiểm tra hạn và minOrder
+    S -> DB : UPDATE vouchers SET used_count = used_count + 1
+  end
+  S -> S : totalAmount = tổng tiền - giảm giá
+  S -> DB : INSERT orders, order_items, order_status_history
+  S --> C : Order
+  C --> UI : 201 Created
+  UI --> U : Chi tiết đơn kèm mã đơn, xoá giỏ cục bộ
+end
+@enduml

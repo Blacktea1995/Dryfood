@@ -20,3 +20,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Thesis - local secrets & build artifacts
+docs/thesis/.env
+docs/thesis/build/*.log
+docs/thesis/tests/results/*.log

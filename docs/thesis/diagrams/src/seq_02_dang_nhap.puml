@@ -1,0 +1,43 @@
+@startuml
+'title Hình 3.8 - Sơ đồ tuần tự: Đăng nhập
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Người dùng" as U
+participant "Login.jsx" as UI
+participant "AuthController" as C
+participant "AuthService" as S
+database "MySQL" as DB
+
+U -> UI : Nhập email và mật khẩu
+UI -> C : POST /api/auth/login
+C -> S : login(req)
+S -> DB : findByEmailIgnoreCase(email)
+alt Không tìm thấy tài khoản
+  DB --> S : empty
+  S --> C : UnauthorizedException
+  C --> UI : 401 "Email hoac mat khau khong dung"
+else Có tài khoản
+  DB --> S : User (kèm passwordHash)
+  S -> S : PBKDF2(password, salt) so khớp hash
+  alt Sai mật khẩu
+    S --> C : UnauthorizedException
+    C --> UI : 401
+  else Đúng mật khẩu
+    S -> S : sinh token 32 byte
+    S -> DB : INSERT auth_tokens (hạn 7 ngày)
+    S --> C : AuthResponse(token, user)
+    C --> UI : 200 OK
+    UI -> UI : Lưu token, nạp hồ sơ người dùng
+    UI --> U : Vào trang chủ (ADMIN thấy menu quản trị)
+  end
+end
+@enduml

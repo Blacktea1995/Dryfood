@@ -1,0 +1,46 @@
+@startuml
+'title Hình 3.21 - Sơ đồ tuần tự: Xem bảng điều khiển thống kê
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Quản trị viên" as AD
+participant "Admin/Dashboard.jsx" as UI
+participant "DashboardController" as C
+participant "DashboardService" as S
+database "MySQL" as DB
+
+AD -> UI : Mở trang tổng quan
+UI -> C : Năm yêu cầu GET /api/dashboard/*
+C -> C : AuthInterceptor: chỉ ADMIN
+alt Không phải ADMIN
+  C --> UI : 401 hoặc 403
+else ADMIN
+  C -> S : summary()
+  S -> DB : tổng doanh thu, doanh thu hôm nay,\ntổng đơn, đơn chờ, số sản phẩm,
+  note right of DB
+    Các phép đếm dùng count(),
+    sumTotalByStatusNotAndCreatedAtAfter()
+    và findByStockLessThanEqual(10).
+  end note
+  S --> C : DashboardSummary
+  C -> S : revenueLast7Days()
+  S -> DB : findAllWithItems(), bỏ đơn CANCELLED
+  S --> C : Bảy điểm doanh thu theo ngày
+  C -> S : topProducts()
+  S -> DB : GROUP BY product_id trong order_items
+  S --> C : Năm sản phẩm bán chạy nhất
+  C -> S : ordersByStatus() và inventoryLow()
+  S -> DB : đếm theo trạng thái, lọc tồn kho <= 10
+  S --> C : Số đơn theo trạng thái, sản phẩm sắp hết
+  C --> UI : Năm phản hồi 200 OK
+  UI --> AD : Thẻ số liệu, biểu đồ doanh thu bảy ngày,\ntop 5 sản phẩm, biểu đồ trạng thái,\ndanh sách sản phẩm sắp hết hàng
+end
+@enduml

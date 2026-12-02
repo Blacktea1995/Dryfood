@@ -1,0 +1,82 @@
+@startuml uc_01_tong_quat
+!pragma layout smetana
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam usecase {
+  BackgroundColor #EEF6F2
+  BorderColor #1B4437
+  FontSize 11
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #1B4437
+}
+skinparam rectangle {
+  BackgroundColor #FDFEFD
+  BorderColor #1B4437
+}
+left to right direction
+
+actor "Khách\n(vãng lai)" as Guest
+actor "Khách hàng" as KH
+actor "Quản trị viên" as ADMIN
+
+rectangle "Hệ thống DryFood" {
+  usecase "Đăng ký tài khoản" as UC01
+  usecase "Đăng nhập" as UC02
+  usecase "Đăng xuất" as UC03
+  usecase "Tìm kiếm sản phẩm" as UC04
+  usecase "Xem chi tiết sản phẩm" as UC05
+  usecase "Quản lý giỏ hàng" as UC06
+  usecase "Đặt hàng" as UC07
+  usecase "Áp dụng mã giảm giá" as UC08
+  usecase "Xem lịch sử đơn hàng" as UC09
+  usecase "Cập nhật hồ sơ" as UC10
+  usecase "Đổi mật khẩu" as UC11
+  usecase "Đánh giá sản phẩm" as UC12
+  usecase "Trò chuyện trợ lý ảo" as UC13
+
+  usecase "Quản lý đơn hàng" as UC14
+  usecase "Quản lý sản phẩm" as UC15
+  usecase "Quản lý hồ sơ khách hàng" as UC16
+  usecase "Quản lý mã giảm giá" as UC17
+  usecase "Xem bảng điều khiển" as UC18
+  usecase "Phân tích và dự báo AI" as UC19
+  usecase "Xuất dữ liệu CSV" as UC20
+}
+
+Guest --> UC01
+Guest --> UC02
+Guest --> UC04
+Guest --> UC05
+Guest --> UC13
+
+KH --> UC02
+KH --> UC03
+KH --> UC04
+KH --> UC05
+KH --> UC06
+KH --> UC07
+KH --> UC09
+KH --> UC10
+KH --> UC11
+KH --> UC12
+KH --> UC13
+
+ADMIN --> UC02
+ADMIN --> UC03
+ADMIN --> UC14
+ADMIN --> UC15
+ADMIN --> UC16
+ADMIN --> UC17
+ADMIN --> UC18
+ADMIN --> UC19
+ADMIN --> UC20
+
+UC07 --> UC08 : <<include>>
+UC09 --> UC02 : <<include>>
+UC06 --> UC05 : <<extend>>
+UC18 --> UC19 : <<extend>>
+@enduml

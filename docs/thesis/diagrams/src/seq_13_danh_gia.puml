@@ -1,0 +1,55 @@
+@startuml
+'title Hình 3.19 - Sơ đồ tuần tự: Đánh giá sản phẩm đã mua
+autonumber
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam wrapWidth 210
+skinparam maxMessageSize 160
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantPadding 12
+  BoxPadding 4
+}
+actor "Khách hàng" as U
+participant "ProductDetail.jsx" as UI
+participant "ReviewController" as C
+participant "ReviewService" as S
+database "MySQL" as DB
+
+U -> UI : Chọn số sao và nhập nhận xét
+UI -> C : POST /api/reviews
+C -> C : kiểm tra productId và rating từ 1 đến 5
+alt Dữ liệu không hợp lệ
+  C --> UI : 400 Bad Request
+else Hợp lệ
+  C -> S : create(user, productId, rating, comment, orderId)
+  S -> DB : findById(productId)
+  alt Không có sản phẩm
+    S --> C : NotFoundException -> 404
+  else Vai trò khác CUSTOMER
+    S --> C : 400 "Chỉ khách hàng mới được đánh giá"
+  else Có orderId
+    S -> DB : findById(orderId)
+    S -> S : kiểm tra đơn thuộc khách, có sản phẩm,\nchưa bị huỷ và đã DELIVERED
+    alt Không thoả điều kiện
+      S --> C : BadRequestException -> 400
+    else Thoả điều kiện
+      S -> DB : INSERT reviews
+      C --> UI : 201 Created
+    end
+  else Không có orderId
+    S -> DB : đơn của khách có chứa sản phẩm
+    alt Chưa mua hoặc đã đánh giá trước đó
+      S --> C : BadRequestException -> 400
+    else Đã mua và chưa đánh giá
+      S -> DB : INSERT reviews
+      C --> UI : 201 Created
+    end
+  end
+end
+UI -> C : GET /api/products/{id}
+C -> S : populateRating(product)
+S -> DB : AVG(rating) và COUNT(*) theo sản phẩm
+C --> UI : 200 OK kèm avgRating, ratingCount
+@enduml
