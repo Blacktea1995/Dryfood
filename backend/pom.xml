@@ -11,7 +11,7 @@
     <relativePath/>
   </parent>
 
-  <groupId>com.evomap</groupId>
+  <groupId>com.dryfood</groupId>
   <artifactId>dryfood</artifactId>
   <version>1.0.0</version>
   <name>dryfood-backend</name>
