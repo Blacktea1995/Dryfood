@@ -1,39 +1,0 @@
-                                     MỤC LỤC
-
-CHƯƠNG 1: GIỚI THIỆU CHUNG..........................................................................2
-   1.1. Lý do chọn đề tài..............................................................................................2
-
-PHỤ LỤC....................................................................................................................2
-Khóa luận tốt nghiệp — Xây dựng hệ thống thương mại điện tử bán đồ khô DryFood
-
-[HỌ TÊN SV 1] — [MSSV]  1
-Khóa luận tốt nghiệp — Xây dựng hệ thống thương mại điện tử bán đồ khô DryFood
-
-       CHƯƠNG 1: GIỚI THIỆU CHUNG
-
-1.1. Lý do chọn đề tài
-
-      Đây là đoạn thử để kiểm tra chữ đậm, chữ nghiêng và tên_bảng trong cùng
-một dòng, đúng phông Times New Roman 13, giãn dòng 1,5 và canh đều hai bên.
-
-  • Mục thứ nhất
-  • Mục thứ hai
-  1. Bước một
-  2. Bước hai
-
-Cột A                           Bảng 1.1 - Bảng thử
-   1                                                      Cột B
-   3
-                        2
-                        4
-
-[HỌ TÊN SV 1] — [MSSV]  2
-Khóa luận tốt nghiệp — Xây dựng hệ thống thương mại điện tử bán đồ khô DryFood
-
-                        Hình 1.1 - Hình thử
-
-[HỌ TÊN SV 1] — [MSSV]  3
-                               PHỤ LỤC
-
-Phụ lục không đánh số trang.
-
