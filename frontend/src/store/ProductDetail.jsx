@@ -102,12 +102,12 @@ export default function ProductDetail() {
         {/* Gallery */}
         <div className="space-y-3">
           <div className="rounded-card border border-line bg-surface-raised overflow-hidden aspect-square">
-            <ProductImage product={product} name={product.name} className="w-full h-full" />
+            <ProductImage src={product.imageUrl} product={product} name={product.name} className="w-full h-full" />
           </div>
           <div className="grid grid-cols-4 gap-3">
             {[0, 1, 2, 3].map(i => (
               <div key={i} className={`rounded-control border overflow-hidden aspect-square bg-bone-100 ${i === 0 ? 'border-forest-600 ring-1 ring-forest-600' : 'border-line'}`}>
-                <ProductImage product={product} name="" className="w-full h-full opacity-70" />
+                <ProductImage src={product.imageUrl} product={product} name="" className="w-full h-full opacity-70" />
               </div>
             ))}
           </div>

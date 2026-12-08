@@ -235,7 +235,7 @@ export function ProductCard({ product, onAdd, added = false }) {
   return (
     <article className="group relative rounded-card border border-line bg-surface-raised overflow-hidden hover:shadow-lift hover:border-line-strong transition-all flex flex-col">
       <Link to={`/store/product/${product.id}`} className="block relative aspect-square bg-bone-100 overflow-hidden" aria-label={product.name}>
-        <ProductImage product={product} name={product.name} className="w-full h-full img-zoom" />
+        <ProductImage src={product.imageUrl} product={product} name={product.name} className="w-full h-full img-zoom" />
         {/* Stock ribbon (real semantic state, one per card) */}
         {out ? (
           <span className="absolute top-2 left-2 rounded-full bg-forest-950/85 text-bone-50 px-2.5 py-1 text-[11px] font-bold">
